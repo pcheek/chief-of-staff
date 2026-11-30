@@ -26,7 +26,8 @@ Never touch an event that has already started: past notes stay as they are.
 3. **`NOTE: missing invite: ...`** If the real event is now on the calendar at that time,
    retitle the note `DONE: ...` and make it free. If the invite's time changed, do the same
    for the note at the old time.
-4. **`HOLD: offered to <name>: ...`** Read the thread linked in the description and ask Clef (`thread_status`). Release the
+4. **`HOLD: offered to <name>: ...`** (left from before; offered-times-tracker no longer
+   creates these). Read the thread linked in the description and ask Clef (`thread_status`). Release the
    hold (retitle it `DONE: ...`, make it free) if any of these is true:
    - the thread settled on a different time;
    - the slot has passed;

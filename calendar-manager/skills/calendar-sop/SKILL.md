@@ -172,11 +172,12 @@ Google Calendar's working location always matches the commute blocks (local time
 - Every invite Paul hasn't declined belongs on his calendar. If one is missing, put a red,
   busy `NOTE: missing invite` placeholder at its time and report it. Paul accepts from the
   email, because agents never RSVP.
-- Every time Paul offers by email, himself or through his scheduler, stays protected until
-  the thread settles. Each open offered slot gets a red, busy `HOLD: offered to <name>`.
-- When the real event appears, the thread settles on another time, or the offer goes cold,
-  notes-reviewer releases the hold: it retitles the hold `DONE:` and makes it free. Holds
-  are never deleted.
+- Times Paul offers by email, himself or through his scheduler, are reported, never held.
+  No agent creates a `HOLD:` or any other event for an offered time (Paul, 2026-11-30).
+  The run report lists open offers, double offers, and confirmed times that never reached
+  the calendar (those get a red, busy `NOTE: confirmed, not on calendar`).
+- Any `HOLD: offered to` left from before is released by notes-reviewer once its thread
+  settles, the slot passes or it goes cold: retitled `DONE:` and made free, never deleted.
 - Flag, don't act. Never reply to the thread or invite anyone.
 
 ## Out of office vs WFH

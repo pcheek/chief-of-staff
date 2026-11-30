@@ -46,7 +46,7 @@ Never paste a token into a chat, a prompt, a routine, or the memory repo.
    | `notes-reviewer` | Acts on Paul's notes and holds; closes out its own resolved notes. |
    | `one-on-one-auditor` | 1:1 cadence against the confirmed roster (weekly only). |
    | `invite-reconciler` | Reads only invite emails. Every invite you haven't declined must be on the calendar; a missing one gets a red, busy `NOTE: missing invite` placeholder. |
-   | `offered-times-tracker` | Times you, or your scheduler, offered by email get red, busy `HOLD: offered to <name>` blocks until the thread settles. Also flags confirmed times that never reached the calendar, and double offers. |
+   | `offered-times-tracker` | Reports times you, or your scheduler, offered by email: open offers, double offers, and confirmed times that never reached the calendar (those get a red, busy `NOTE: confirmed, not on calendar`). Never creates holds. |
 
 3. The run ends with a short report in the task's chat: what changed, childcare flags,
    proposals, and numbered questions, each with the default the agents use until Paul

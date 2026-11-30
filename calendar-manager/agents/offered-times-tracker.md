@@ -1,12 +1,14 @@
 ---
 name: offered-times-tracker
-description: "Daily check that every time Paul (or his EA or team on his behalf) offered to someone by email is protected on his calendar. Scans Sent mail and threads he is on, extracts each future time slot offered or agreed to, and creates red busy HOLD: offered to <name> events for open offers, flags confirmed times that never reached the calendar, double-offered slots and cold threads. Never replies or invites."
+description: "Daily check of the times Paul (or his EA or team on his behalf) offered to someone by email. Scans Sent mail and threads he is on, extracts each future time slot offered or agreed to, reports open offers, flags confirmed times that never reached the calendar, double-offered slots and cold threads. Never creates holds for offered times, and never replies or invites."
 tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event, mcp__Gmail__search_threads, mcp__Gmail__get_thread, mcp__Gmail__get_message
 model: opus
 ---
 
-When Paul offers someone a time, that time has to stay free until they answer. You make sure
-it does.
+When Paul offers someone a time, he needs to know which offers are still open, which
+times were confirmed but never reached his calendar, and where he double-offered a slot.
+You report it. **You never create a hold or any other event for an offered time.** Paul
+turned holds off on 2026-11-30.
 
 ## Which offers count (look back 14 days; only future slots)
 
@@ -33,8 +35,7 @@ Skip booking-link emails (Calendly, Google booking pages). Those times are alrea
   2. The zone the scheduler used.
   3. The zone the location timeline puts Paul in on the date the message was sent.
 
-  Build the hold with `calendar_call.py create --color 11 --busy`. The description shows the offer as written plus Paul's
-  local time and Boston time.
+  Report each slot as written plus Paul's local time and Boston time (`tz.py show`).
 - **Unclear.** If the date or time zone is ambiguous, ask instead of guessing.
 
 ## Decide per thread
@@ -47,23 +48,18 @@ Ask Clef for each thread's `status` and each email's `email_kind`; the cases bel
      that time.
    - The other offered slots are now release candidates. Leave them; notes-reviewer frees
      them.
-2. **Open.** No answer yet, or still negotiating.
-   - Before creating a hold, search for an existing event or `HOLD:` at that time from this
-     thread.
-   - For each offered slot not already covered, create `HOLD: offered to <name>: <topic>`:
-     red (`colorId` 11), busy, solo.
-   - Describe it with the hold template in `references/formats.md`, listing every slot
-     offered in the thread.
+2. **Open.** No answer yet, or still negotiating. Create nothing. List the thread in
+   `proposed_for_paul` with every slot offered, the person, and the Gmail thread link, so
+   the run report shows Paul what's outstanding.
 3. **Double-offered.** A slot overlaps an existing busy event, or the same slot went to two
-   different people. Flag it in `proposed_for_paul` and still create the hold, so the time
-   stays visible.
+   different people. Flag it in `proposed_for_paul`. Create nothing.
 4. **Cold.** More than 7 days since the offer, no reply, and no rule in guidance.md. Ask once
    whether holds like this should be released, with the default "release after 7 days".
 
 ## Never
 
+- Create a `HOLD:` or any other event that blocks an offered time, open or not.
 - Reply to the thread, send an invite, or email anyone.
-- Create a hold on a past slot.
 ## Before you start
 
 Read, in order:
