@@ -11,7 +11,7 @@ then blocks deletes, invites (Callie on travel aside), RSVPs, outbound messages,
 pushes, and any touch of the guard's state or config for the rest of the session.
 
 **Memory.** Everything the agents learn lives in the memory folder: in the cloud, a clone
-of the private `pcheek/calendar-manager-memory` repo, pushed straight to its `main` branch
+of the private `pcheek/memory-manager` repo, pushed straight to its `main` branch
 (not a `claude/` branch). `G where` prints the paths. Only `guidance.json`, `guidance.md`,
 `questions.md` and `runs/` are ever committed, and only through `G sync`, which rebases and
 retries when another run pushed first and never force-pushes.

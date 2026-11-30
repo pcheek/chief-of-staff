@@ -29,7 +29,7 @@ Never paste a token into a chat, a prompt, a routine, or the memory repo.
 
 1. Two **cloud routines** on claude.ai/code fire the run whether or not Paul's Mac is on:
    weekdays at 7:52am and Sundays at 4:52pm, Boston time. Each starts a fresh session on
-   the private memory repo `pcheek/calendar-manager-memory`. A desktop scheduled task is
+   the private memory repo `pcheek/memory-manager`. A desktop scheduled task is
    the fallback. `/calendar-manager:schedule` covers both. A third routine, **Calendar
    quarter**, has no schedule: fire it with Run now to set up the next 90 days at once.
 2. The run pulls the memory repo and loads the SOP (`skills/calendar-sop`), the promoted
