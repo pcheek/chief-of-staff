@@ -24,7 +24,7 @@ the source id and not a G number.
 
 - **In-person invite where Paul will not be** (Slashy Z10). When a calendar invite is in person, compare
   its location with his travel (flight and hotel emails, travel blocks, out-of-office events). If he will
-  not be in that vicinity that day, conflict-scanner writes a Needs Review note and queues a Decisions
+  not be in that vicinity that day, conflict-scanner flags the invite Tomato (FLAG) and queues a Decisions
   item. It never declines.
 - **Restaurant reservations** (sourcery S20). A reservation confirmation in his mail is documented as a
   solo event: title `Dinner: <venue>` or `Lunch: <venue>`, exact time, the venue's address, free or busy

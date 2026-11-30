@@ -18,11 +18,10 @@ instead.
 | Airport downtime (DNS: Graphite 8, busy) | `Airport: <airport>` | `Airport: SFO` |
 | Jet lag (Graphite 8, free, solo) | `Jet Lag - Sleep 😴` or `Jet Lag - Awake ☀️`; description ends `Created by jet-lag-plan: <trip key>` | `Jet Lag - Sleep 😴` |
 | Trip | `Travel: <city>` (all-day) | `Travel: London` |
-| Note for Paul | `NOTE: <what needs attention>` | `NOTE: 2 meetings overlap Tue 2pm` |
+| Note for Paul | `NOTE: <what needs attention>` (never for a scheduling conflict: those get the Tomato flag) | `NOTE: fix the London working location` |
 | Invite missing from calendar | `NOTE: missing invite: <invite title>` (red, busy) | `NOTE: missing invite: Board prep` |
-| Offered time | `HOLD: offered to <name>: <topic>` (red, busy) | `HOLD: offered to Jane Doe: podcast` |
 | Confirmed by email, not on calendar | `NOTE: confirmed, not on calendar: <name> <topic>` (red, busy) | |
-| Resolved note or released hold | `DONE: <original title>` (free) | `DONE: HOLD: offered to Jane Doe: podcast` |
+| Resolved note or released hold | `DONE: <original title>` (free) | `DONE: NOTE: missing invite: Board prep` |
 | Deep work | `Deep work` | |
 | Lunch | `Lunch` | |
 | WFH | `WFH` (all-day) | |
@@ -69,12 +68,4 @@ Email: <subject>, <date>: <Gmail thread link>
 Time zone: <invite time zone>
 Location / Zoom: <from the invite>
 Accept from the email to replace this note.
-```
-
-Offered-time hold (red, busy):
-```
-Offered to <name> <email> on <date offered> by <Paul | scheduler name>.
-Thread: <subject>: <Gmail thread link>
-All slots offered: <slot 1>; <slot 2>; ...
-Released automatically when the thread confirms another time or goes cold.
 ```

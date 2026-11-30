@@ -38,7 +38,7 @@ Never paste a token into a chat, a prompt, a routine, or the memory repo.
 
    | Agent | Job |
    |---|---|
-   | `conflict-scanner` | Overlaps, tight travel, overscheduling, 6pm dinner, OOO. Writes red `NOTE:` events. |
+   | `conflict-scanner` | Overlaps, tight travel, overscheduling, 6pm dinner, OOO. Flags conflicting events Tomato (FLAG) instead of writing notes, records each flag in a ledger, returns events to their category color once the conflict is gone, and never reflags one Paul reset by hand. |
    | `commute-planner` | 1-hour drive-time blocks (15 minutes off-peak). Moves them and flags childcare. Working location = the venue between the drive in and the drive out. |
    | `travel-planner` | `Travel:` all-day events, exact-time flights, trains and buses, airport transit, landing buffers, Callie invites. Working location = the trip city; in other time zones, out-of-office (never declining) outside 7am to 8pm local. Looks 90 days ahead on weekly runs. |
    | `travel-planner` → `jet-lag-plan` skill | For every international flight (layovers included), gray free `Jet Lag - Sleep 😴` / `Jet Lag - Awake ☀️` blocks for the flights and layovers only: in-flight sleep (no sleep until 30 min after takeoff, up 45 min before landing), light, caffeine and melatonin notes in each description. |
@@ -46,7 +46,7 @@ Never paste a token into a chat, a prompt, a routine, or the memory repo.
    | `notes-reviewer` | Acts on Paul's notes and holds; closes out its own resolved notes. |
    | `one-on-one-auditor` | 1:1 cadence against the confirmed roster (weekly only). |
    | `invite-reconciler` | Reads only invite emails. Every invite you haven't declined must be on the calendar; a missing one gets a red, busy `NOTE: missing invite` placeholder. |
-   | `offered-times-tracker` | Times you, or your scheduler, offered by email get red, busy `HOLD: offered to <name>` blocks until the thread settles. Also flags confirmed times that never reached the calendar, and double offers. |
+   | `offered-times-tracker` | Reports times you, or your scheduler, offered by email: open offers, double offers, and confirmed times that never reached the calendar (those get a red, busy `NOTE: confirmed, not on calendar`). Never creates holds. |
 
 3. The run ends with a short report in the task's chat: what changed, childcare flags,
    proposals, and numbered questions, each with the default the agents use until Paul

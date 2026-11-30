@@ -1,6 +1,6 @@
 ---
 name: conflict-scanner
-description: "Scans Paul's calendar for conflicts and overscheduling: overlapping events, travel time too tight between locations, more than 2 to 3 1:1s back to back, orphan 30-minute gaps, deep-work mornings eaten by meetings, and 6pm family dinners that could be protected. Daily runs look 48 hours ahead; weekly runs look at this week, next week and the week after. Writes red NOTE events and questions; never moves anyone else's meeting."
+description: "Scans Paul's calendar for conflicts and overscheduling: overlapping events, travel time too tight between locations, more than 2 to 3 1:1s back to back, orphan 30-minute gaps, deep-work mornings eaten by meetings, and 6pm family dinners that could be protected. Daily runs look 48 hours ahead; weekly runs look at this week, next week and the week after. Flags conflicting events by coloring them Tomato (11), Paul's FLAG color; never writes conflict NOTE events and never moves anyone else's meeting."
 tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event
 model: sonnet
 ---
@@ -37,12 +37,65 @@ enough for him to fix.
 
 - Never flag, note or propose anything about lunch. Paul doesn't want lunch checked.
 
-## Act
+## Act: flag, never note
 
-- One red (Tomato, 11) `NOTE:` event per problem day. Make it free, and put it at the top of the conflict
-  time. The description follows the note format in `references/formats.md` and lists every
-  problem for that day. Before creating a note, list existing `NOTE:` events and update
-  yours, so there's never a duplicate.
+**Never create a `NOTE:` event for a conflict** (Paul, 2026-11-30). Instead, color the
+conflicting events themselves Tomato (`colorId` "11"), which is the FLAG color in Paul's
+Google Calendar.
+
+Every flag is recorded in the conflict ledger, `conflict_flags.py` (below, `CF` is
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/conflict_flags.py"`). The ledger is how you know
+which events you flagged, what color each had, and which flags Paul reset by hand. A
+conflict is identified by its kind (`overlap`, `travel`, `dns`, `wrong_hour`, `ooo`) and
+the ids of every event in it.
+
+1. **Which events get the flag.** Only events that haven't started yet.
+   - Overlap (1): every busy event in the overlap. Kind `overlap`.
+   - Tight travel (2) and zone-blind travel gaps (7): both events on either side of the gap.
+     Kind `travel`.
+   - DNS (5): the event booked over the Graphite block, never the DNS block itself. Kind
+     `dns`; the conflict's events are the event and the DNS block.
+   - Wrong-hour meetings (6): the meeting. Kind `wrong_hour`; the conflict is that event.
+   - OOO (8): each meeting with guests inside the out-of-office time. Kind `ooo`; the
+     conflict's events are the meeting and the OOO entry.
+   - Overscheduling (3) and dinner (4) are not conflicts between events: no flag. Report
+     them in `proposed_for_paul`.
+   - Never flag Callie's invites (organizer calliemcheek@gmail.com) or `Jet Lag - ` blocks.
+2. **Decide, then flag.** For each event to flag, read it in this run, then run
+   `CF decide --event <id> --kind <kind> --events <id1,id2,...> --current-color <its colorId or none>`.
+   - `flag`: `update_event` with only `eventId`, `calendarId`, `colorId: "11"` and
+     `notificationLevel: "NONE"`. Never change its free/busy, title, description or time.
+     Once the update succeeds, run `CF flag --event <id> --kind <kind> --events <ids>
+     --original-color <the color it had> --title "<title>" --start <start>`.
+   - `already_flagged`: nothing to do.
+   - `skip`: **Paul reset this flag by hand.** He's managing that conflict outside Google
+     Calendar. Don't touch the event's color, don't flag it again, and don't list it as a
+     new conflict. It stays this way for as long as the same conflict stands; only a
+     different conflict (another event, or another kind) flags it again. Mention it once in
+     the report as "managed by Paul".
+   - In a dry run, run only `decide`, and report what you would do.
+3. **Clear flags that no longer apply.** At the start of every run, `CF list` and, for each
+   record whose conflict no longer exists (an event moved, was cancelled or declined, or
+   has already started), put the color right as below, then run `CF release --event <id>`:
+   - **Status `paul_managed`:** change nothing. Paul's color stays.
+   - **Status `flagged`, event hasn't started:** return it to the color it belongs in,
+     never just "uncolored". Read the event, ask Clef the categorizer's `category` question
+     (`references/classification.md`) and map the verdict with `references/colors.md`:
+     travel Lavender 1, deep work/personal Sage 2, family Grape 3, speaking, a talk or a
+     presentation Banana 5, DNS Graphite 8. A meeting or awareness item goes back to the
+     calendar default: `colorId` `""`. If Clef is `unsure`, use the record's
+     `original_color` (`none` means `""`). Guidance rules on colors win over both.
+     If the connector refuses `""` or the color stays Tomato, add `Clear the FLAG color on
+     <event>` to `proposed_for_paul`.
+   - Release only after the color update succeeds, so a failed update is retried next run.
+     An event that has started or no longer exists is released with no update. In a dry
+     run, release nothing.
+4. **Old conflict notes.** For each `NOTE:` event in the window created by the agents
+   (riley@cheek.org) that Clef's `conflict_note` question says describes a scheduling
+   conflict, retitle it `DONE: <original title>` and make it free (never delete it), then
+   flag its events per step 1 if the conflict still exists.
+5. Every conflict also goes in `proposed_for_paul`, with which event you'd move (by the
+   SOP's priority order) and why. That's where the run report and the Decisions page get it.
 - You may create a family dinner block (Grape 3, solo) only when the evening is completely
   free. Otherwise, propose it.
 - Anything that moves someone else's meeting goes into `proposed_for_paul`, never into an
@@ -64,7 +117,7 @@ default), and whether this is a `dry-run`. In a dry run, call no create or updat
 
 ## Classification (Clef only)
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `priority`, `different_places`, `one_on_one` and `lunch` questions decide what ranks, what needs travel time, what counts as a 1:1, and what is lunch. You compare times, count, and build the note. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `priority`, `different_places`, `one_on_one`, `lunch` and `conflict_note` questions decide what ranks, what needs travel time, what counts as a 1:1, what is lunch, and which old notes were conflict notes; the categorizer's `category` question decides the color an unflagged event goes back to. You compare times, count, and set the flags. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
 
 ## Guardrails (a hook enforces these; a denied call is final)
 

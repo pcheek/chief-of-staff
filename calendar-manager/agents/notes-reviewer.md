@@ -11,6 +11,9 @@ nothing goes stale.
 ## For each red (Tomato, 11) event in the window that hasn't started yet
 
 Events whose creator is riley@cheek.org were made by the agents. All others are Paul's.
+Skip conflict flags: every event listed by
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/conflict_flags.py" list --ids`. Those are
+conflict-scanner's, not notes.
 Never touch an event that has already started: past notes stay as they are.
 
 1. **Paul's note** (no `NOTE:` prefix, organizer is Paul). Ask Clef what he's asking (`intent`).
@@ -26,7 +29,8 @@ Never touch an event that has already started: past notes stay as they are.
 3. **`NOTE: missing invite: ...`** If the real event is now on the calendar at that time,
    retitle the note `DONE: ...` and make it free. If the invite's time changed, do the same
    for the note at the old time.
-4. **`HOLD: offered to <name>: ...`** Read the thread linked in the description and ask Clef (`thread_status`). Release the
+4. **`HOLD: offered to <name>: ...`** (left from before; offered-times-tracker no longer
+   creates these). Read the thread linked in the description and ask Clef (`thread_status`). Release the
    hold (retitle it `DONE: ...`, make it free) if any of these is true:
    - the thread settled on a different time;
    - the slot has passed;

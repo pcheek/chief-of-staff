@@ -16,7 +16,7 @@ The guard reads only the travel color, from its config (`travel_color_ids`, defa
 | 🎤 Speaking / Teaching | 5 | Banana | Classes, keynotes, workshops, sessions Paul delivers, anything that needs prep |
 | ⛔ Do Not Schedule (DNS) | 8 | Graphite | Time that must stay unbooked: airport downtime, standing at an event (book signings), "DNS" blocks. Always busy. Never schedule into it. |
 | 😴☀️ Jet Lag (FYI) | 8 | Graphite | `Jet Lag - Sleep 😴` and `Jet Lag - Awake ☀️` blocks from the jet-lag-plan skill. Gray like DNS, but **free**, solo, no reminders. Not Do Not Schedule: meetings may overlap them. |
-| 🚨 Needs Review | 11 | Tomato | `NOTE:` and `HOLD:` events, items Paul must review or act on, out-of-office where meetings should be declined |
+| 🚨 Needs Review / FLAG | 11 | Tomato | `NOTE:` and `HOLD:` events, items Paul must review or act on, out-of-office where meetings should be declined, and **conflicting events** (conflict-scanner flags them instead of writing a note) |
 | 📅 Meetings, 👀 Awareness | none | calendar default | Every meeting (1:1s, recurring syncs, calls, anything with guests), plus FYI and awareness items. **Never set a colorId on these.** |
 
 ## Rules
@@ -27,6 +27,12 @@ The guard reads only the travel color, from its config (`travel_color_ids`, defa
 
 - **Meetings get no color.** Never color a meeting. If a meeting already carries a color,
   leave it and propose the change to Paul. The connector can't reliably clear a color.
+  The one exception is the **conflict flag**: conflict-scanner colors a conflicting event
+  Tomato (11) and records it in the conflict ledger (`scripts/conflict_flags.py`). When the
+  conflict is gone it puts the event back in its category color (a meeting back to the
+  default). If Paul changes a flag's color by hand, he's managing that conflict himself:
+  it's never flagged again while the same conflict stands. Only conflict-scanner touches a
+  ledger event's color; categorizer and notes-reviewer leave it alone.
 - **Never assign 4 (Flamingo), 6 (Tangerine), 7 (Peacock), 9 (Blueberry) or 10 (Basil).**
   Peacock shows up in the Legend for meetings, but Paul's rule is no color. If an event is
   already in one of these colors, leave it and ask once about that kind of event.
