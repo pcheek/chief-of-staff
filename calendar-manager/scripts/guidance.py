@@ -10,6 +10,7 @@ private memory repo that every run pulls from and pushes to; on the desktop,
     guidance.md     rendered active rules, read by every agent
     questions.md    rendered open questions
     runs/           one report per run
+    conflict-flags/ conflict_flags.py ledger: one file per event conflict-scanner flagged
     state/          guard bookkeeping (gitignored, never committed)
     config          guard config, outside the repo; agents never touch it
 
@@ -55,7 +56,7 @@ _P = cm_paths.paths()
 ROOT, HOME, STATE, CONFIG = _P["root"], _P["home"], _P["state"], _P["config"]
 REL = os.path.relpath(HOME, ROOT)  # "." in the legacy layout, "calendar" in memory-manager
 DATA = os.path.join(HOME, "guidance.json")
-SYNCED = ["guidance.json", "guidance.md", "questions.md", "runs"]
+SYNCED = ["guidance.json", "guidance.md", "questions.md", "runs", "conflict-flags"]
 NETWORK_ERRORS = re.compile(r"could not resolve|connection|timed out|unable to access|"
                             r"\b(429|500|502|503|504)\b|early eof|remote end hung up", re.I)
 REJECTED = re.compile(r"rejected|non-fast-forward|fetch first|failed to push", re.I)

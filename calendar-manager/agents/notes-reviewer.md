@@ -11,8 +11,9 @@ nothing goes stale.
 ## For each red (Tomato, 11) event in the window that hasn't started yet
 
 Events whose creator is riley@cheek.org were made by the agents. All others are Paul's.
-Skip conflict flags: a meeting with guests at Tomato, or a solo event whose description has a
-`Conflict flag:` line. Those are conflict-scanner's, not notes.
+Skip conflict flags: every event listed by
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/conflict_flags.py" list --ids`. Those are
+conflict-scanner's, not notes.
 Never touch an event that has already started: past notes stay as they are.
 
 1. **Paul's note** (no `NOTE:` prefix, organizer is Paul). Ask Clef what he's asking (`intent`).

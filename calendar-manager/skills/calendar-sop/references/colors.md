@@ -27,9 +27,12 @@ The guard reads only the travel color, from its config (`travel_color_ids`, defa
 
 - **Meetings get no color.** Never color a meeting. If a meeting already carries a color,
   leave it and propose the change to Paul. The connector can't reliably clear a color.
-  The one exception is the **conflict flag**: conflict-scanner colors a conflicting meeting
-  Tomato (11), and clears it when the conflict is gone. Only conflict-scanner touches a
-  flagged event's color; categorizer and notes-reviewer leave it alone.
+  The one exception is the **conflict flag**: conflict-scanner colors a conflicting event
+  Tomato (11) and records it in the conflict ledger (`scripts/conflict_flags.py`). When the
+  conflict is gone it puts the event back in its category color (a meeting back to the
+  default). If Paul changes a flag's color by hand, he's managing that conflict himself:
+  it's never flagged again while the same conflict stands. Only conflict-scanner touches a
+  ledger event's color; categorizer and notes-reviewer leave it alone.
 - **Never assign 4 (Flamingo), 6 (Tangerine), 7 (Peacock), 9 (Blueberry) or 10 (Basil).**
   Peacock shows up in the Legend for meetings, but Paul's rule is no color. If an event is
   already in one of these colors, leave it and ask once about that kind of event.

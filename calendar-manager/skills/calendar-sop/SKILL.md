@@ -166,7 +166,9 @@ Google Calendar's working location always matches the commute blocks (local time
 - Red marks anything Paul needs to review or act on before its time, plus holds. Use a red
   event for your notes to Paul.
 - **Conflicts get no note.** Color the conflicting events themselves Tomato (11), Paul's
-  FLAG color, and clear the flag once the conflict is gone. conflict-scanner owns this.
+  FLAG color, and clear the flag once the conflict is gone, returning each event to its
+  category color. A flag Paul resets by hand means he's handling it: never reflag it while
+  the same conflict stands. conflict-scanner owns this, through `scripts/conflict_flags.py`.
 - Paul adds notes too. Review them, and act within the guardrails or ask.
 
 ## Invites and offered times

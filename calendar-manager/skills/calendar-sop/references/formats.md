@@ -61,11 +61,6 @@ Proposed fix: <one concrete option>
 Question: <id from guidance.py>
 ```
 
-Conflict flag (last line of a solo event's description, while it's colored Tomato):
-```
-Conflict flag: was colorId <n or none>
-```
-
 Missing invite (red, busy):
 ```
 Invite from <organizer> is in Gmail but not on your calendar.
