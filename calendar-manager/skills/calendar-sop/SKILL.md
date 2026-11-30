@@ -165,6 +165,8 @@ Google Calendar's working location always matches the commute blocks (local time
 
 - Red marks anything Paul needs to review or act on before its time, plus holds. Use a red
   event for your notes to Paul.
+- **Conflicts get no note.** Color the conflicting events themselves Tomato (11), Paul's
+  FLAG color, and clear the flag once the conflict is gone. conflict-scanner owns this.
 - Paul adds notes too. Review them, and act within the guardrails or ask.
 
 ## Invites and offered times
@@ -182,8 +184,8 @@ Google Calendar's working location always matches the commute blocks (local time
 
 ## Out of office vs WFH
 
-- OOO is red. Meetings during OOO should be declined, but you can't decline, so make a red
-  note listing them and ask Paul.
+- OOO is red. Meetings during OOO should be declined, but you can't decline, so flag each
+  one Tomato and ask Paul.
 - In another time zone, every hour outside 7am to 8pm local is a Google out-of-office
   entry (`OOO: <city> night (8pm to 7am local)`), which never declines anything. Meetings
   inside one stay as they are and get flagged for Paul. See `references/timezones.md`.

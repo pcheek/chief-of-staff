@@ -18,7 +18,7 @@ instead.
 | Airport downtime (DNS: Graphite 8, busy) | `Airport: <airport>` | `Airport: SFO` |
 | Jet lag (Graphite 8, free, solo) | `Jet Lag - Sleep 😴` or `Jet Lag - Awake ☀️`; description ends `Created by jet-lag-plan: <trip key>` | `Jet Lag - Sleep 😴` |
 | Trip | `Travel: <city>` (all-day) | `Travel: London` |
-| Note for Paul | `NOTE: <what needs attention>` | `NOTE: 2 meetings overlap Tue 2pm` |
+| Note for Paul | `NOTE: <what needs attention>` (never for a scheduling conflict: those get the Tomato flag) | `NOTE: fix the London working location` |
 | Invite missing from calendar | `NOTE: missing invite: <invite title>` (red, busy) | `NOTE: missing invite: Board prep` |
 | Confirmed by email, not on calendar | `NOTE: confirmed, not on calendar: <name> <topic>` (red, busy) | |
 | Resolved note or released hold | `DONE: <original title>` (free) | `DONE: NOTE: missing invite: Board prep` |
@@ -59,6 +59,11 @@ What: <the issue>
 Why it matters: <the rule it breaks>
 Proposed fix: <one concrete option>
 Question: <id from guidance.py>
+```
+
+Conflict flag (last line of a solo event's description, while it's colored Tomato):
+```
+Conflict flag: was colorId <n or none>
 ```
 
 Missing invite (red, busy):

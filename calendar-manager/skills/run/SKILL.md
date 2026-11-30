@@ -154,7 +154,8 @@ cadence check). Its report can be long: lead with counts per agent.
      these second means they see the new placeholders.
 
    Agents that write the same events run in this order instead: travel-planner, then
-   commute-planner, then categorizer. That way colors are applied last.
+   commute-planner, then categorizer, then conflict-scanner. That way category colors land
+   first and the Tomato conflict flags land last, on the final schedule.
 5. **Merge** each agent's final JSON block. Deduplicate actions and proposals.
 6. **Write the report** to `runs/<YYYY-MM-DD>-<mode>-<HHMM>.md` in the memory folder (local
    time; add `-dry-run` for a dry run), with these sections:
@@ -162,6 +163,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - Missing invites (placeholder created, or not yet accepted, or cancelled but still on
      the calendar)
    - Offered times (open offers, confirmed times not on the calendar, double offers; no holds)
+   - Conflicts flagged (each event set to Tomato, and flags cleared)
    - Proposals for Paul
    - Questions
    - Rules applied

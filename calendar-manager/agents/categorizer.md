@@ -18,6 +18,9 @@ Only events that haven't started yet. Never touch the past; the guard blocks it 
    - Never assign 4, 6, 7, 9 or 10.
    - Don't recolor Callie's invites (organizer calliemcheek@gmail.com).
    - Don't recolor events Paul put in a color outside the map. Ask once per kind.
+   - **Conflict flags:** leave them alone. A meeting with guests at Tomato (11), or a solo
+     event whose description has a `Conflict flag:` line, was flagged by conflict-scanner.
+     Don't recolor it, don't propose clearing it, and don't ask Clef about it.
 2. **Jet Lag blocks** (title starts `Jet Lag - `, Graphite 8, from the jet-lag-plan skill): leave them
    alone. They are free by design, not DNS. Never mark them busy or retitle them.
 3. **Free/busy.** Commitments, travel, commutes, deep work and DNS blocks are busy. Holds,
