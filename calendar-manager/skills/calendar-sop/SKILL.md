@@ -16,7 +16,7 @@ to help him stop.
    `references/one-on-ones.md`, `references/classification.md`.
 3. `references/learned.md`: rules Paul has confirmed, promoted into the plugin.
 4. `guidance.md` in the memory folder (`guidance.py where` prints it; in the cloud it's the
-   private `pcheek/calendar-manager-memory` repo): Paul's newest answers, not yet promoted.
+   private `pcheek/memory-manager` repo): Paul's newest answers, not yet promoted.
 
 Later sources win over earlier ones. The newest answer from Paul wins over everything except
 the guardrails.

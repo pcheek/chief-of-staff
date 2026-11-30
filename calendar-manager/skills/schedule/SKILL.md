@@ -28,7 +28,7 @@ with no cron.
 ## Default: cloud routines (claude.ai/code/routines)
 
 The cloud runs whether or not Paul's Mac is on. What the agents learn lives in the private
-repo `pcheek/calendar-manager-memory`. Every run pulls it at the start, and pushes answers
+repo `pcheek/memory-manager`. Every run pulls it at the start, and pushes answers
 and reports straight to its `main` branch.
 
 Cloud sessions don't install plugins. Instead, the plugin is copied into the memory repo's
@@ -41,7 +41,7 @@ Each routine needs:
 
 | Setting | Value |
 |---|---|
-| Repository | `pcheek/calendar-manager-memory` **only**. With more than one repo, the hook in `.claude/settings.json` doesn't load. |
+| Repository | `pcheek/memory-manager` **only**. With more than one repo, the hook in `.claude/settings.json` doesn't load. |
 | Environment | The one with the calendar-manager variables and setup script (below) |
 | Connectors | Paul's **Gmail**, for his invites and offered times. The calendar comes through the org connector, signed in as riley@cheek.org, so every write shows as created by Riley. Paul's own Google Calendar connector is optional: the guard blocks writes through it. Remove every other connector. |
 | Prompt | `/calendar-run daily` or `/calendar-run weekly` |
@@ -50,7 +50,7 @@ Each routine needs:
 Environment variables (in `.env` format, in the environment's settings):
 
 ```
-CALENDAR_MANAGER_HOME=/home/user/calendar-manager-memory
+CALENDAR_MANAGER_HOME=/home/user/memory-manager
 CALENDAR_MANAGER_CONFIG=/root/.calendar-manager/config.json
 CALENDAR_MANAGER_CONFIG_JSON={"owner_emails":["paul@cheek.org","pcheek@mit.edu"],"owner_calendars":["primary"],"callie_email":"calliemcheek@gmail.com","travel_color_ids":["1"],"home_timezone":"America/New_York","calendar_id":"paul@cheek.org","writer_servers":["org-connector-google_calendar"],"agent_identity":"riley@cheek.org"}
 ```
@@ -71,7 +71,7 @@ memory repo is cloned somewhere else, the guard finds it anyway by its
 - `/schedule` isn't available inside a cloud session. Create the routines at
   claude.ai/code/routines, or with `create_trigger` when this session has it.
 - `create_trigger` can't pick a repository. After creating a routine with it, open the
-  routine, choose **Edit**, and add `pcheek/calendar-manager-memory` as its only
+  routine, choose **Edit**, and add `pcheek/memory-manager` as its only
   repository, plus the right environment.
 - Confirm by running each routine once with **Run now**, then check the run: the hook
   loaded, and a commit landed in the memory repo.
@@ -83,7 +83,7 @@ If Paul would rather run on his Mac:
 1. Install the plugin there:
    - `/plugin marketplace add pcheek/chief-of-staff`
    - `/plugin install calendar-manager@chief-of-staff`
-2. Clone `pcheek/calendar-manager-memory` and set `CALENDAR_MANAGER_HOME` to that clone.
+2. Clone `pcheek/memory-manager` and set `CALENDAR_MANAGER_HOME` to that clone.
    That way desktop and cloud share one memory. Without the variable, memory falls back to
    `~/.claude/calendar-manager`, which isn't synced anywhere.
 3. Don't open desktop sessions inside the memory repo with the plugin also enabled: its

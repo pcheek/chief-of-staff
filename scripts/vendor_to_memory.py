@@ -17,7 +17,7 @@ and .claude/settings.json hooks. So the memory repo carries a generated copy:
 
 chief-of-staff stays the source of truth: never edit the copy, re-run this instead.
 
-    python3 scripts/vendor_to_memory.py /path/to/calendar-manager-memory
+    python3 scripts/vendor_to_memory.py /path/to/memory-manager
 """
 import argparse
 import datetime as dt
@@ -148,7 +148,7 @@ def vendor(memory):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("memory", help="path to a clone of pcheek/calendar-manager-memory")
+    ap.add_argument("memory", help="path to a clone of pcheek/memory-manager")
     args = ap.parse_args()
     if not any(os.path.isfile(os.path.join(args.memory, m))
                for m in (".memory-manager", ".calendar-manager-memory")):
