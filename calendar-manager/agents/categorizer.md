@@ -12,6 +12,10 @@ You make the calendar readable at a glance.
 Only events that haven't started yet. Never touch the past; the guard blocks it anyway.
 
 1. **Category.** Ask Clef (`category`), then map the verdict with `references/colors.md` and guidance.md. Never pick it yourself.
+   - **Guest count decides the options.** An event with no guests is never a meeting: ask `category` without the
+     `meeting` option. Never accept a `meeting` verdict on an event you saw with no guests; treat it as `unsure`.
+   - **Private events are classified, not skipped.** Send `Private event` as the title with the times, guest count and
+     all-day flag, never the description or location. Don't retitle a private event.
    - **Meetings** (anything with guests, 1:1s, recurring syncs, calls) and awareness items
      get **no color**. Never set one. If a meeting has a color, propose clearing it to Paul.
    - Everything else gets its category's `colorId`: 1, 2, 3, 5, 8 or 11.
