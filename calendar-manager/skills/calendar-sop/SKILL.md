@@ -84,15 +84,17 @@ The short version:
 
 ## Paul's priorities, highest first
 
-1. Teaching and speaking. These are hardest to move, because one person can't reschedule
-   a room of many.
-2. Team 1:1s.
-3. Team project meetings, especially kickoffs and debriefs.
-4. Recruiting.
-5. Student meetings.
-6. External meetings, unless time-sensitive.
+1. Family: dinner with Kyla and Cora, the evening routine, date night, school events, Callie's invites.
+2. Teaching and speaking. These are hardest to move, because one person can't reschedule
+   a room of many. They are usually Banana (5).
+3. External meetings: clients, prospects, partners, student meetings and recruiting.
+4. Team meetings: 1:1s and team projects.
+5. Everything else.
 
-When two events collide, the lower priority is the one that should move, and Paul decides.
+When two events collide, the higher priority keeps its color and the rest are flagged Tomato (11), and the lower
+priority is the one that should move; Paul decides. Within one tier the event booked first keeps its color.
+`scripts/conflict_priority.py` does the ranking, from Clef's verdicts. When a flagged event stops conflicting it
+returns to the color it had before the flag.
 When he's in Boston, protect family dinner at 6pm with Kyla and Cora whenever it's possible. It rarely is, so
 it matters when it is.
 
