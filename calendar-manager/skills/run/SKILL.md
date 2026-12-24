@@ -90,7 +90,10 @@ cadence check). Its report can be long: lead with counts per agent.
    `choice.note` says instead) or `parts`: Paul decided each part of the card on its own,
    and `choice.parts` lists them as `{text, action, note}`. Apply each part by its own
    action: `do` is that part as written (on a `you` card, Paul handles it: nothing for
-   Riley), `skip` is nothing, `change` is `note` instead of that part. Apply them within the guardrails, through the same tools
+   Riley), `skip` is nothing, `change` is `note` instead of that part. On an item with
+   `options`, `do` carries `choice.option` (the id Paul picked) and `choice.optionText`:
+   do that option and nothing from the others (on a `you` item, Paul handles it, so
+   record the pick and change nothing). Apply them within the guardrails, through the same tools
    and agents as any other change (working locations through `calendar_call.py create
    --working-location`, out-of-office through `presence.py ooo`).
    - **Do what you can, hand back the rest.** Split an instruction into its parts. Do every
@@ -185,7 +188,16 @@ cadence check). Its report can be long: lead with counts per agent.
    day it concerns, `YYYY-MM-DD` in Paul's local time: the page links each one to that day
    in Google Calendar), and `parts` when one card holds separate decisions Paul might answer
    differently (`[{id, text, date}]`, each part self-contained and naming its own day and
-   event; Paul approves, skips or changes each one). Skip any that is already open there. Record what this run
+   event; Paul approves, skips or changes each one). Skip any that is already open there.
+   - **One date per item.** An item's `dates` hold one day, unless every day is the same
+     event (a trip, a multi-day conference). Unrelated decisions on different days are
+     separate items, never one item with parts: a triple-booked Jan 11 and an open offer
+     for Mar 18 are two items.
+   - **A choice is options, not parts.** When Paul must pick one of several (which of
+     three events keeps Jan 11), write `options: [{id, text, recommended}]`: 2 to 5, each
+     self-contained (event, day, time, what happens to the others), `recommended: true`
+     on at most one, and no `parts`. Never phrase a pick-one as yes/no parts, since Yes
+     on one option says nothing about the others. Record what this run
    did on its own as `status: "applied"` items, so the page is the full record.
 7c. **Publish the rules.** Write the page's `config/calendar_rules` document: `{rules: [{id,
    rule, scope}], updated_at}` from `G rules --json` (active rules only). The Instruct tab
