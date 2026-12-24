@@ -114,6 +114,9 @@ cadence check). Its report can be long: lead with counts per agent.
      that part; carry on with the other parts.
    - Question items (`kind: "question"`): record the answer with `G answer` (the default
      for `do`, `choice.note` for `revise`), then `G sync push`.
+   - **A note that answers a question is an answer.** On any item, a `choice.note` or part
+     note that names an open question (`Q49 yes`) or plainly answers one the item points at
+     is recorded with `G answer` for that question, then applied like any other answer.
    - `choice.makeRule`: also record a standing rule with `G add-rule`.
    - Paul can leave a note on any card for future runs. It arrives as an instruction with
      `source: "card"` (step 3c), not on the item, and never re-decides the card.
@@ -197,7 +200,17 @@ cadence check). Its report can be long: lead with counts per agent.
      three events keeps Jan 11), write `options: [{id, text, recommended}]`: 2 to 5, each
      self-contained (event, day, time, what happens to the others), `recommended: true`
      on at most one, and no `parts`. Never phrase a pick-one as yes/no parts, since Yes
-     on one option says nothing about the others. Record what this run
+     on one option says nothing about the others.
+   - **One question per question item.** Every open question Paul has not answered gets
+     exactly one `kind: "question"` item, whose title is `Q<n>: ` and the question, whose
+     `proposal` is the default and what it does, and which holds that question only. A
+     `you` or `calendar` item never restates, bundles or chases open questions ("answer
+     Q49, Q131 and Q221"): it does its own job, and when that job waits on a question it
+     says so in `why` with the Q number, nothing more.
+   - **Retire the bundles.** An open item from an earlier run that bundles several
+     questions, or chases questions that now have their own items, is closed: set
+     `status: "applied"` with `applied.result` "Replaced by the separate question cards
+     Q<n>, Q<n>" (after making sure each has its own open item). Never delete it. Record what this run
    did on its own as `status: "applied"` items, so the page is the full record.
 7c. **Publish the rules.** Write the page's `config/calendar_rules` document: `{rules: [{id,
    rule, scope}], updated_at}` from `G rules --json` (active rules only). The Instruct tab
