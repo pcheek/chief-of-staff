@@ -192,6 +192,12 @@ cadence check). Its report can be long: lead with counts per agent.
    in Google Calendar), and `parts` when one card holds separate decisions Paul might answer
    differently (`[{id, text, date}]`, each part self-contained and naming its own day and
    event; Paul approves, skips or changes each one). Skip any that is already open there.
+   - **The year comes from the event.** Copy each date from the event's own start, never
+     from the day of the run: in a December run, an event on Jan 8 is next January. Before
+     writing, check that the weekday in `when` matches the `dates` entry (Fri Jan 8 must be
+     a Friday that year). A wrong year once showed a January card as overdue and urgent.
+   - **No claimed approvals.** Never write that Paul approved, agreed or decided something
+     unless a decision record shows it; cite it (`G<n>`, the item id) or say "proposed".
    - **One date per item.** An item's `dates` hold one day, unless every day is the same
      event (a trip, a multi-day conference). Unrelated decisions on different days are
      separate items, never one item with parts: a triple-booked Jan 11 and an open offer
