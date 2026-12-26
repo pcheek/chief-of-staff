@@ -1,6 +1,7 @@
 """Tests for scripts/guidance.py. Run: python3 -m unittest discover -s calendar-manager/tests"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -112,30 +113,84 @@ class GuidanceTest(unittest.TestCase):
         with open(os.path.join(self.tmp.name, "guidance.json"), "w") as fh:
             json.dump({"rules": [], "questions": qs}, fh)
 
-    def pick(self, *args):
-        out = json.loads(self.g("pick-cards", "--json", *args))
-        return [q["id"] for q in out["cards"]], out["waiting"]
+    def pick(self, items=(), *args):
+        path = os.path.join(self.items_dir(), "items.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            for i, item in enumerate(items):
+                item = dict({"status": "open", "kind": "question"}, **item)
+                fh.write(json.dumps({"id": item.pop("id", "i%d" % i), "data": item}) + "\n")
+        out = json.loads(self.g("pick-cards", "--json", "--items", path, *args))
+        return [q["id"] for q in out["cards"]], out["waiting"], out["bundles"]
+
+    def items_dir(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        return d
+
+    @staticmethod
+    def own(*ids, **kw):
+        return [dict({"title": "Q%d: a question?" % i}, **kw) for i in ids]
 
     def test_pick_cards_caps_new_cards_per_run(self):
         self.backlog(251)
-        ids, waiting = self.pick()
+        ids, waiting, _ = self.pick()
         self.assertEqual(ids, ["Q%d" % i for i in range(251, 236, -1)])
         self.assertEqual(waiting, 236)
 
     def test_pick_cards_caps_open_cards(self):
         self.backlog(60)
-        ids, waiting = self.pick("--open", ",".join("Q%d" % i for i in range(1, 21)))
+        ids, waiting, _ = self.pick(self.own(*range(1, 21)))
         self.assertEqual(ids, ["Q60", "Q59", "Q58", "Q57", "Q56"])
         self.assertEqual(waiting, 35)
-        ids, _ = self.pick("--open", ",".join("Q%d" % i for i in range(1, 31)))
-        self.assertEqual(ids, [])
+        self.assertEqual(self.pick(self.own(*range(1, 31)))[0], [])
 
     def test_pick_cards_order_and_no_repeats(self):
         self.backlog(30, answered={7})
-        ids, _ = self.pick("--first", "q5,Q7,Q99,Q3,Q5,Q2", "--open", "Q30", "--closed", "Q29,Q2")
+        items = self.own(30) + self.own(29, 2, status="expired")
+        ids, _, _ = self.pick(items, "--first", "q5,Q7,Q99,Q3,Q5,Q2")
         self.assertEqual(ids[:3], ["Q5", "Q3", "Q28"])
         self.assertEqual(len(ids), len(set(ids)))
         self.assertFalse({"Q2", "Q7", "Q29", "Q30", "Q99"} & set(ids))
+
+    def test_pick_cards_a_bundled_question_has_no_card_yet(self):
+        self.backlog(60, answered={12})
+        ids, _, bundles = self.pick([
+            {"id": "late", "title": "Open questions Q10 to Q12 and Q3", "dates": ["2027-02-01"]},
+            {"id": "soon", "kind": "you", "title": "Confirm the trip", "dates": ["2026-12-27"],
+             "proposal": "Answer Q8 and I add it. Also Q9."},
+            {"title": "Pick a trip (Q20)"}], "--first", "Q40")
+        self.assertEqual(ids[:7], ["Q40", "Q8", "Q9", "Q10", "Q11", "Q3", "Q60"])
+        self.assertNotIn("Q20", ids)
+        self.assertEqual([(b["id"], b["ready"]) for b in bundles],
+                         [("soon", True), ("late", True)])
+
+    def test_pick_cards_bundle_waits_for_room(self):
+        self.backlog(60)
+        bundle = {"id": "b", "title": "Q31/Q32/Q33: three things"}
+        ids, _, bundles = self.pick(self.own(*range(1, 24)) + [bundle])
+        self.assertEqual(ids, ["Q31", "Q32"])
+        self.assertEqual((bundles[0]["ready"], bundles[0]["waiting"]), (False, ["Q33"]))
+        # The next run: two are carded, one of those is answered, so the last one fits.
+        ids, _, bundles = self.pick(self.own(*range(1, 23)) + self.own(31)
+                                    + self.own(32, status="applied") + [bundle])
+        self.assertEqual(ids[0], "Q33")
+        self.assertTrue(bundles[0]["ready"])
+
+    def test_pick_cards_ignores_closed_bundles_and_mentions_in_why(self):
+        self.backlog(5)
+        _, _, bundles = self.pick([
+            {"title": "Q1/Q2: two things", "status": "applied"},
+            {"kind": "you", "title": "Forward the confirmation", "why": "Q3 and Q4 wait on it."}])
+        self.assertEqual(bundles, [])
+
+    def test_pick_cards_rejects_a_file_that_is_not_the_items(self):
+        self.backlog(3)
+        path = os.path.join(self.items_dir(), "bad.json")
+        for text in ('{"count": 386, "nextCursor": ""}', "saved to a file"):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            with self.assertRaisesRegex(AssertionError, "not a saved copy"):
+                self.g("pick-cards", "--json", "--items", path)
 
 
 if __name__ == "__main__":

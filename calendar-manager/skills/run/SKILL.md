@@ -208,11 +208,13 @@ cadence check). Its report can be long: lead with counts per agent.
      on at most one, and no `parts`. Never phrase a pick-one as yes/no parts, since Yes
      on one option says nothing about the others.
    - **The script picks which questions get a card.** The backlog is far bigger than Paul can
-     answer at once, so never card every open question. Run `G pick-cards --json --open <IDs>
-     --closed <IDs> --first <IDs>` and write a card for each question in `cards`, no others.
-     `--open` is every question whose own item is open or queued now, `--closed` every
-     question whose own item is closed, and `--first` the questions in bundles you are
-     retiring, then the ones this run's items wait on, soonest date first. The cap is 15 new
+     answer at once, so never card every open question. Save the page's whole `items`
+     collection to a file, every status and every page of it, read after steps 3b and 3c
+     (`db_list` with `as_file: true`; or write the documents out as JSON lines with `id` and
+     `data`). Then run `G pick-cards --json --items <file> --first <IDs>` and write a card for
+     each question in `cards`, no others. `--first` is only the questions this run's items
+     wait on, soonest date first. The script reads from the items which questions already
+     have a card of their own, and puts the ones held in bundles next. The cap is 15 new
      cards a run and 25 open at once. The rest (`waiting`) stay in `questions.md` with their
      defaults in force, and later runs card them as room opens.
    - **One question per question item.** Each picked question gets
@@ -221,11 +223,16 @@ cadence check). Its report can be long: lead with counts per agent.
      `you` or `calendar` item never restates, bundles or chases open questions ("answer
      Q49, Q131 and Q221"): it does its own job, and when that job waits on a question it
      says so in `why` with the Q number, nothing more.
-   - **Retire the bundles.** An open item from an earlier run that bundles several
-     questions, or chases questions that now have their own items, is closed: set
-     `status: "applied"` with `applied.result` "Replaced by the separate question cards
-     Q<n>, Q<n>" (after making sure each has its own item or is already answered; if the cap
-     left one waiting, the bundle stays open until a later run). Never delete it. Record what this run
+   - **Retire the bundles, every run.** `bundles` in the same output lists each open item
+     that names several questions. After writing this run's cards, go through all of them:
+     - `ready: false`: leave it open. The cap left the questions in `waiting` for later.
+     - `ready: true` and `kind: "question"`: close it.
+     - `ready: true` and `kind` `you` or `calendar`: close it when answering its questions
+       is all it asks, or another open card covers the rest. If it still asks Paul for
+       something of its own (forward a confirmation, pick a trip), leave it open.
+
+     To close one, set `status: "applied"` with `applied.result` "Replaced by the separate
+     question cards Q<n>, Q<n>". Never delete it. Record what this run
    did on its own as `status: "applied"` items, so the page is the full record.
 7c. **Publish the rules.** Write the page's `config/calendar_rules` document: `{rules: [{id,
    rule, scope}], updated_at}` from `G rules --json` (active rules only). The Instruct tab
@@ -240,7 +247,8 @@ cadence check). Its report can be long: lead with counts per agent.
    - Missing invites and offered times not on the calendar, one line each.
    - Proposals, one line each.
    - **Questions**: the ones carded this run, after the push, numbered with their IDs (`Q7`),
-     each with its default in brackets, then one line with how many are waiting. In a dry
+     each with its default in brackets, then one line with how many are waiting and how many
+     bundled cards were closed. In a dry
      run, list what `G pick-cards` would pick.
 
      Finish with the Calendar Decisions link: "Decide these there (Do it / Revise / Ignore),
