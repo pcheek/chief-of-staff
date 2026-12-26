@@ -446,6 +446,79 @@ def cmd_pick_cards(args, data):
     print("%d new cards, %d questions waiting" % (len(picked), waiting))
 
 
+CONFLICT = re.compile(r"conflict", re.I)
+
+
+def day_label(day):
+    d = dt.date.fromisoformat(day)
+    return "%s %d" % (d.strftime("%a %b"), d.day)
+
+
+def is_conflict(item):
+    return item.get("kind") != "question" and any(
+        CONFLICT.search(str(item.get(k) or "")) for k in ("category", "title"))
+
+
+def day_cards(items):
+    """One conflict card per day. Returns {"merge": [...], "split": [...]}.
+
+    merge: a day with two or more open conflict cards becomes one card that holds each of them
+    as its own decision. `write` is that card, ready to save, and `close` the cards it replaces.
+    When the day already has its card, the others join it and its own parts keep their IDs.
+    split: open conflict cards that cover several days, for the run to break up by day.
+    """
+    days, split = {}, []
+    for item in items:
+        if item["status"] != "open" or not is_conflict(item):
+            continue
+        dates = sorted(set(item.get("dates") or []))
+        if len(dates) == 1:
+            days.setdefault(dates[0], []).append(item)
+        elif dates:
+            split.append({"id": item["id"], "title": item.get("title"), "dates": dates})
+    taken, merge = {i["id"] for i in items}, []
+    for day, group in sorted(days.items()):
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda i: (not i["id"].startswith("day-"), i["id"]))
+        base = group[0] if group[0]["id"].startswith("day-") else None
+        parts = list(base.get("parts") or []) if base else []
+        for item in group[1:] if base else group:
+            own = [p for p in item.get("parts") or [] if isinstance(p, dict)]
+            if len(own) > 1:
+                parts += [dict(p, id="%s-%s" % (item["id"], p.get("id") or n))
+                          for n, p in enumerate(own, 1)]
+                continue
+            part = {"id": item["id"], "date": day,
+                    "text": "%s: %s" % ((item.get("title") or "").strip().rstrip("."),
+                                        (item.get("proposal") or "").strip())}
+            part.update({k: item[k] for k in ("options", "accept", "ops") if item.get(k)})
+            parts.append(part)
+        new_id, n = "day-%s-conflicts" % day, 2
+        while not base and new_id in taken:
+            new_id, n = "day-%s-conflicts-%d" % (day, n), n + 1
+        doc = dict(base) if base else {
+            "category": "conflict", "agent": "conflict-scanner", "status": "open",
+            "choice": None, "when": day_label(day), "dates": [day],
+            "order": min(i.get("order") or 0 for i in group),
+            "confidence": min(i.get("confidence") or 0 for i in group)}
+        doc.pop("id", None)
+        whys = [(i.get("why") or "").strip() for i in group]
+        doc.update({
+            # Riley reads every answer on a day card, so it is never a to-do that Done closes
+            "kind": "calendar", "title": "%s: %d conflicts" % (day_label(day), len(parts)),
+            "proposal": "Decide each conflict on this day.", "parts": parts,
+            "why": " ".join(dict.fromkeys(w for w in whys if w)),
+            "eventIds": list(dict.fromkeys(e for i in group for e in i.get("eventIds") or []))})
+        merge.append({"date": day, "id": base["id"] if base else new_id, "write": doc,
+                      "close": [i["id"] for i in group if i is not base]})
+    return {"merge": merge, "split": split}
+
+
+def cmd_day_cards(args, data):
+    print(json.dumps(day_cards(read_items(args.items)), indent=1))
+
+
 def cmd_answer(args, data):
     q = find(data["questions"], args.qid)
     q.update(status="answered", answer=args.answer, answered=now())
@@ -761,6 +834,8 @@ def main():
                    help="saved copy of the page's whole items collection, every page of it")
     p.add_argument("--first", help="question IDs this run's items wait on, soonest first")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("day-cards")
+    p.add_argument("--items", nargs="+", required=True, help="the page's items, as for pick-cards")
     p = sub.add_parser("answer")
     p.add_argument("qid")
     p.add_argument("--answer", required=True)
@@ -792,6 +867,7 @@ def main():
             "add-rule": cmd_add_rule, "supersede": cmd_supersede, "rules": cmd_rules,
             "tick": cmd_tick, "candidates": cmd_candidates, "promoted": cmd_promoted,
             "where": cmd_where, "sync": cmd_sync, "pick-cards": cmd_pick_cards,
+            "day-cards": cmd_day_cards,
         }[args.cmd](args, data)
 
 

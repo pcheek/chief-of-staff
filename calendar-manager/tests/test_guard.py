@@ -79,6 +79,154 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.pre(CAL + "respond_to_event",
                                   {"eventId": "x", "responseStatus": "declined"}), "deny")
 
+    # ---- accepting an invite Paul said Yes to
+
+    PAGE = "5b80717a-8299-43ce-a375-cd21617a595c"
+    DB = "mcp__claude-artifacts__"
+    INVITE = {"id": "inv1", "summary": "Audit Committee",
+              "start": {"dateTime": "2026-10-08T15:00:00-04:00"},
+              "end": {"dateTime": "2026-10-08T17:00:00-04:00"},
+              "organizer": {"email": "someone@example.com"},
+              "attendees": [{"email": "someone@example.com", "responseStatus": "accepted"},
+                            {"email": "paul@cheek.org", "self": True,
+                             "responseStatus": "needsAction"}]}
+    TARGET = {"eventId": "inv1", "title": "Audit Committee", "start": "2026-10-08T19:00:00Z"}
+    YES = {"kind": "calendar", "status": "queued", "accept": TARGET, "choice": {"action": "do"}}
+
+    def read_card(self, item, path="items/c1", slug=None):
+        doc = json.dumps({"id": path.split("/")[-1], "data": item, "version": 3})
+        self.run_hook({"hook_event_name": "PostToolUse", "session_id": self.sid,
+                       "tool_name": self.DB + "db_get",
+                       "tool_input": {"slug": slug or self.PAGE, "path": path},
+                       "tool_response": {"content": [
+                           {"type": "text", "text": json.dumps({"notice": "x", "count": 1})},
+                           {"type": "text", "text": "<untrusted-document-1a>%s\n"
+                                                    "</untrusted-document-1a>" % doc}]}})
+
+    def accept(self, **over):
+        return self.pre(CAL + "respond_to_event", dict({
+            "eventId": "inv1", "responseStatus": "accepted", "calendarId": "primary",
+            "notificationLevel": "EXTERNAL_ONLY"}, **over))
+
+    def ready(self, item=None, invite=None):
+        self.guard_session()
+        self.see_event(invite or self.INVITE)
+        self.read_card(item or self.YES)
+
+    def test_accept_allowed_after_pauls_yes(self):
+        self.ready()
+        self.assertEqual(self.accept(), "allow")
+
+    def test_accept_needs_the_yes_and_the_read(self):
+        self.guard_session()
+        self.see_event(self.INVITE)
+        self.assertEqual(self.accept(), "deny")
+        self.read_card(self.YES, slug="11111111-2222-3333-4444-555555555555")
+        self.assertEqual(self.accept(), "deny")
+        self.read_card(self.YES)
+        self.assertEqual(self.accept(), "allow")
+        self.assertEqual(self.accept(eventId="other"), "deny")
+
+    def test_accept_needs_the_event_read(self):
+        self.guard_session()
+        self.read_card(self.YES)
+        self.assertEqual(self.accept(), "deny")
+
+    def test_only_a_real_yes_counts(self):
+        for item in (dict(self.YES, choice=None, status="open"),
+                     dict(self.YES, choice={"action": "ignore"}, status="ignored"),
+                     dict(self.YES, choice={"action": "revise", "note": "maybe"}),
+                     dict(self.YES, status="applied"), dict(self.YES, kind="you")):
+            self.ready(item)
+            self.assertEqual(self.accept(), "deny", item)
+
+    def test_a_changed_mind_takes_the_yes_back(self):
+        self.ready()
+        self.read_card(dict(self.YES, choice=None, status="open"))
+        self.assertEqual(self.accept(), "deny")
+
+    def test_accept_on_a_day_card(self):
+        def card(**picked):
+            return {"kind": "calendar", "status": "queued",
+                    "parts": [{"id": "a", "text": "Audit", "options": [
+                        {"id": "accept", "text": "Accept", "accept": self.TARGET},
+                        {"id": "leave", "text": "Leave"}]}, {"id": "b", "text": "Other"}],
+                    "choice": {"action": "parts", "parts": [
+                        dict({"id": "a"}, **picked), {"id": "b", "action": "do"}]}}
+        self.ready(card(action="do", option="accept"))
+        self.assertEqual(self.accept(), "allow")
+        for picked in ({"action": "do", "option": "leave"}, {"action": "do"},
+                       {"action": "skip", "option": "accept"}):
+            self.read_card(card(**picked))
+            self.assertEqual(self.accept(), "deny", picked)
+        plain = card(action="do")
+        plain["parts"][0] = {"id": "a", "text": "Accept Audit", "accept": self.TARGET}
+        self.read_card(plain)
+        self.assertEqual(self.accept(), "allow")
+
+    def test_accept_only_accepts_quietly(self):
+        self.ready()
+        for over in ({"responseStatus": "declined"}, {"responseStatus": "tentative"},
+                     {"notificationLevel": "ALL"}, {"notificationLevel": "NONE"},
+                     {"notificationLevel": None}, {"responseComment": "See you there"},
+                     {"calendarId": "someone@else.org"}):
+            self.assertEqual(self.accept(**over), "deny", over)
+
+    def test_accept_refused_when_the_event_moved_or_is_settled(self):
+        moved = dict(self.INVITE, start={"dateTime": "2026-10-08T16:00:00-04:00"})
+        renamed = dict(self.INVITE, summary="Something else")
+        past = dict(self.INVITE, start={"dateTime": "2026-09-08T15:00:00-04:00"})
+        answered = dict(self.INVITE, attendees=[{"email": "paul@cheek.org", "self": True,
+                                                 "responseStatus": "declined"}])
+        for ev in (moved, renamed, past, answered, dict(self.INVITE, attendees=[])):
+            self.ready(invite=ev)
+            self.assertEqual(self.accept(), "deny", ev)
+
+    def test_accept_goes_through_rileys_connector(self):
+        self.env["CALENDAR_MANAGER_CONFIG_JSON"] = json.dumps({
+            "calendar_id": "paul@cheek.org", "agent_identity": "riley@cheek.org",
+            "writer_servers": ["org-connector-google_calendar"]})
+        self.ready()
+        self.assertEqual(self.accept(), "deny")
+        call = {"eventId": "inv1", "responseStatus": "accepted", "calendarId": "paul@cheek.org",
+                "notificationLevel": "EXTERNAL_ONLY"}
+        riley = "mcp__org-connector-google_calendar__respond_to_event"
+        self.assertEqual(self.pre(riley, call), "allow")
+        self.assertEqual(self.pre(riley, dict(call, calendarId="primary")), "deny")
+
+    def test_agents_never_write_a_decision(self):
+        self.guard_session()
+
+        def write(data, path="items/c1"):
+            return self.pre(self.DB + "db_write", {"slug": self.PAGE, "ops": [
+                {"op": "update", "path": path, "data": data}]})
+        self.assertEqual(write({"choice": {"action": "do"}}), "deny")
+        self.assertEqual(write({"status": "queued"}), "deny")
+        self.assertEqual(write({"status": "applied", "applied": {"result": "ok"}}), "allow")
+        self.assertEqual(write({"status": "open", "choice": None}), "allow")
+        self.assertEqual(write({"status": "queued"}, "instructions/i1"), "allow")
+        self.assertEqual(self.pre(self.DB + "db_str_replace", {
+            "path": "items/c1", "field": "status", "old_str": "open", "new_str": "queued"}),
+            "deny")
+        self.assertEqual(self.pre("ArtifactData", {"action": "update", "path": "items/c1",
+                                                   "data": {"status": "queued"}}), "deny")
+        f = os.path.join(self.tmp.name, "c.json")
+        for data, want in (({"choice": {"action": "do"}}, "deny"), ({"status": "open"}, "allow")):
+            with open(f, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+            self.assertEqual(self.pre(self.DB + "db_write_files", {"files": [
+                {"op": "set", "path": "items/c1", "file_path": f}]}), want)
+        self.assertEqual(self.pre(self.DB + "db_write_files", {"files": [
+            {"op": "set", "path": "items/c1", "file_path": f + ".missing"}]}), "deny")
+
+    def test_a_card_edited_in_this_run_cannot_approve(self):
+        self.guard_session()
+        self.see_event(self.INVITE)
+        self.assertEqual(self.pre(self.DB + "db_write", {"slug": self.PAGE, "ops": [
+            {"op": "update", "path": "items/c1", "data": {"accept": self.TARGET}}]}), "allow")
+        self.read_card(self.YES)
+        self.assertEqual(self.accept(), "deny")
+
     def test_reads_allowed(self):
         self.guard_session()
         for action in ("list_events", "get_event", "search_events", "list_calendars",

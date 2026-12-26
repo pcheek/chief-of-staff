@@ -5,10 +5,11 @@ Runs on UserPromptSubmit, PreToolUse and PostToolUse. It only enforces inside a
 calendar-manager run; every other Claude session passes straight through.
 
     UserPromptSubmit  a prompt that invokes /calendar-manager:* marks the session guarded
-    PreToolUse        in a guarded session: deny deletes, invites, RSVPs, outbound
-                      messages, raw Calendar API calls and edits to the guard's own state
-    PostToolUse       in a guarded session: remember events the agents created and events
-                      a read showed to be solo, so later solo-only edits can be verified
+    PreToolUse        in a guarded session: deny deletes, invites, RSVPs Paul didn't approve,
+                      outbound messages, raw Calendar API calls and edits to the guard's own state
+    PostToolUse       in a guarded session: remember events the agents created, events a read
+                      showed to be solo, and invites Paul said Yes to on his decisions page, so
+                      later solo-only edits and accepts can be verified
 
 What a guarded session may do to Google Calendar:
   * create events on Paul's own calendar with no guests and no Meet link
@@ -16,6 +17,8 @@ What a guarded session may do to Google Calendar:
   * on a solo event it created, or one a read in this session showed to be solo within
     the last 30 minutes: also change time, title, description, location and reminders
   * invite exactly one person, Callie, to a qualifying travel event (see callie_ok)
+  * accept (never decline, never tentative) one invite, after Paul's own Yes to that event on
+    his decisions page was read in the last 30 minutes (see check_accept)
   * every timed start/end carries an explicit UTC offset, and any timeZone agrees with it
   * nothing in the past is ever created or edited, and an event must be read (get, list or
     search) in this session before it can be updated
@@ -53,16 +56,17 @@ SCRIPT_DIR = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN_ROOT = os.path.dirname(SCRIPT_DIR)
 
 # Set per hook call by init_paths(), from the event's cwd.
-ROOT = HOME = STATE = GUARDED_DIR = SOLO_DIR = CREATED = CONFIG = HOME_CONFIG = ""
+ROOT = HOME = STATE = GUARDED_DIR = SOLO_DIR = APPROVED_DIR = CREATED = CONFIG = HOME_CONFIG = ""
 
 
 def init_paths(cwd=None):
-    global ROOT, HOME, STATE, GUARDED_DIR, SOLO_DIR, CREATED, CONFIG, HOME_CONFIG
+    global ROOT, HOME, STATE, GUARDED_DIR, SOLO_DIR, APPROVED_DIR, CREATED, CONFIG, HOME_CONFIG
     p = cm_paths.paths(cwd)
     ROOT, HOME, STATE, CONFIG, HOME_CONFIG = (p["root"], p["home"], p["state"], p["config"],
                                               p["home_config"])
     GUARDED_DIR = os.path.join(STATE, "guarded")
     SOLO_DIR = os.path.join(STATE, "solo_seen")
+    APPROVED_DIR = os.path.join(STATE, "approved_accepts")
     CREATED = os.path.join(STATE, "created_events.json")
 
 
@@ -89,10 +93,13 @@ DEFAULT_CONFIG = {
     "calendar_id": "",          # e.g. paul@cheek.org: every write must name it explicitly
     "writer_servers": [],       # e.g. ["org-connector-google_calendar"] (riley@cheek.org)
     "agent_identity": "",       # e.g. riley@cheek.org: events it created are agent-made
+    # Paul's Command Center: the only page whose saved decisions can approve an accept.
+    "decisions_slug": "5b80717a-8299-43ce-a375-cd21617a595c",
 }
 
 # Calendar MCP actions a guarded session may call. Anything else on a calendar server
-# (delete_event, respond_to_event, and whatever a future connector adds) is denied.
+# (delete_event, and whatever a future connector adds) is denied. respond_to_event has its
+# own check, check_accept().
 CAL_READ = re.compile(r"^(list|get|search|suggest|query|find|freebusy|free_busy)")
 CAL_ALLOWED_WRITES = {"create_event", "update_event"}
 
@@ -141,6 +148,7 @@ def config():
     cfg["calendar_id"] = str(cfg.get("calendar_id") or "").lower()
     cfg["writer_servers"] = [str(w).lower() for w in cfg.get("writer_servers") or []]
     cfg["agent_identity"] = str(cfg.get("agent_identity") or "").lower()
+    cfg["decisions_slug"] = str(cfg.get("decisions_slug") or "").lower()
     if cfg["agent_identity"]:
         cfg["owner_emails"] = cfg["owner_emails"] + [cfg["agent_identity"]]
     return cfg
@@ -376,7 +384,7 @@ def check_event_type(tool_input):
     """Working-location and out-of-office entries are Paul's alone: no guests, timed OOO only.
 
     Riley's connector creates OOO with autoDeclineMode declineNone (verified 2026-10-03), so
-    an OOO entry never declines anything; the agents still never RSVP."""
+    an OOO entry never declines anything."""
     kind = str(tool_input.get("eventType") or "").upper()
     if kind not in CREATE_TYPES:
         deny("eventType %s is not allowed; agents create regular events, working locations "
@@ -476,6 +484,205 @@ def check_update(tool_input, session_id, cfg):
              "in the last 30 minutes." % ", ".join(sorted(extra)))
 
 
+ACCEPT_KEYS = {"calendarId", "eventId", "responseStatus", "notificationLevel"}
+
+
+def same_start(a, b):
+    a, b = str(a or ""), str(b or "")
+    if DATE_ONLY.match(a) or DATE_ONLY.match(b):
+        return bool(a) and a == b
+    ta, tb = parse_time(a), parse_time(b)
+    return bool(ta and tb and ta.tzinfo and tb.tzinfo) and ta == tb
+
+
+def norm_title(text):
+    return " ".join(str(text or "").split()).casefold()
+
+
+def check_accept(tool_input, session_id, cfg):
+    """The one RSVP an agent may send: accepting an invite Paul said Yes to.
+
+    An agent's word is not enough. The Yes has to be in the item as read from Paul's page in
+    the last 30 minutes, and the event has to be the one he saw: same ID, title and start, still
+    waiting for his answer, and not started. Declines and tentatives stay with Paul."""
+    check_calendar_id(tool_input, cfg)
+    event_id = str(tool_input.get("eventId") or "")
+    if not event_id:
+        deny("respond_to_event without an eventId.")
+    if tool_input.get("responseStatus") != "accepted":
+        deny("agents only ever accept; declining or answering maybe is Paul's to do.")
+    if tool_input.get("notificationLevel") != "EXTERNAL_ONLY":
+        deny("set notificationLevel to \"EXTERNAL_ONLY\" on an accept, so the organizer's copy "
+             "stays in sync and nobody else is emailed.")
+    extra = {k for k, v in tool_input.items() if k not in ACCEPT_KEYS and v not in (None, "")}
+    if extra:
+        deny("an accept carries no %s." % ", ".join(sorted(extra)))
+    approvals = load_json(approvals_path(session_id), {}).get("events", {})
+    ok = approvals.get(event_id)
+    if not ok or time.time() - ok.get("seen_at", 0) > SOLO_TTL:
+        deny("no Yes from Paul for this event. Read its card with db_get (items/<id>) on his "
+             "decisions page right before accepting; the card needs his decision and an "
+             "`accept` naming this event.")
+    rec = seen_event(session_id, event_id)
+    if rec is None or "my_status" not in rec:
+        deny("read this event (get_event, list_events or search_events) in this session before "
+             "accepting it.")
+    if is_past(rec.get("start"), rec.get("allDay"), cfg):
+        deny("past events are never answered (this one started %s)." % rec.get("start"))
+    if rec["my_status"] != "needsaction":
+        deny("Paul's answer on this event is %r, not waiting. Leave it as it is."
+             % (rec["my_status"] or "not on the guest list"))
+    if not same_start(rec.get("start"), ok.get("start")) or \
+            norm_title(rec.get("summary")) != norm_title(ok.get("title")):
+        deny("this event changed since Paul said Yes (he saw %r at %s; now %r at %s). Ask him "
+             "again on a new card." % (ok.get("title"), ok.get("start"), rec.get("summary"),
+                                       rec.get("start")))
+
+
+# ---------------------------------------------------------------- Paul's decisions page
+
+def artifact_action(tool):
+    """'db_get' and friends for the artifact store's tools, else None."""
+    low = tool.lower()
+    if low == "artifactdata":
+        return low
+    if low.startswith("mcp__") and "artifact" in low.split("__")[1]:
+        return low.rsplit("__", 1)[-1]
+    return None
+
+
+def is_item_path(path):
+    return str(path or "").strip("/").split("/")[0] == "items"
+
+
+def forged(data):
+    """True when a write would put a decision on a card. Only Paul's page does that."""
+    return isinstance(data, dict) and (bool(data.get("choice")) or data.get("status") == "queued")
+
+
+def item_writes(action, tool_input):
+    """(path, data) for each write to the items collection. data is None when it can't be read."""
+    if action == "db_write":
+        for op in tool_input.get("ops") or []:
+            if isinstance(op, dict) and is_item_path(op.get("path")) and op.get("op") != "delete":
+                yield op["path"], op.get("data")
+    elif action == "db_write_files":
+        for f in tool_input.get("files") or []:
+            if isinstance(f, dict) and is_item_path(f.get("path")):
+                yield f["path"], load_json(str(f.get("file_path") or ""), None)
+    elif action == "db_str_replace" and is_item_path(tool_input.get("path")):
+        field = str(tool_input.get("field") or "")
+        yield tool_input["path"], {field: "queued" if field == "status" else ""}
+
+
+def nested(obj):
+    if isinstance(obj, dict):
+        yield obj
+        obj = list(obj.values())
+    if isinstance(obj, list):
+        for v in obj:
+            yield from nested(v)
+
+
+def check_artifact(action, tool_input, session_id):
+    """Agents never write Paul's side of a card, or they could approve their own accept."""
+    why = ("only Paul decides a card: never write `choice` or status \"queued\" on an item. "
+           "Update just the fields you change (status, applied, run).")
+    if action == "artifactdata":
+        if re.search(r'"items(/|")', json.dumps(tool_input)) and \
+                any(forged(d) for d in nested(tool_input)):
+            deny(why)
+        return
+    edited = []
+    for path, data in item_writes(action, tool_input):
+        if not isinstance(data, dict):
+            deny("could not read what this writes to %s." % path)
+        if forged(data):
+            deny(why)
+        if {"accept", "parts", "options"} & set(data):
+            edited.append(path.strip("/"))
+    if edited:  # a card changed in this session can't approve an accept in it
+        path = approvals_path(session_id)
+        saved = load_json(path, {})
+        saved["edited"] = sorted(set(saved.get("edited", [])) | set(edited))
+        save_json(path, saved)
+
+
+def approvals_path(session_id):
+    return os.path.join(APPROVED_DIR, safe_id(session_id) + ".json")
+
+
+def approved_accepts(item):
+    """The `accept` targets Paul said Yes to on one decided item: the item's own, the picked
+    option's, or those of each part he said Yes to."""
+    choice = item.get("choice")
+    if item.get("status") not in ("queued", "running") or item.get("kind") != "calendar" \
+            or not isinstance(choice, dict):
+        return []
+
+    def target(holder, picked):
+        if picked.get("action") != "do":
+            return None
+        options = holder.get("options")
+        if options:
+            return next((o.get("accept") for o in options if isinstance(o, dict)
+                         and o.get("id") and o.get("id") == picked.get("option")), None)
+        return holder.get("accept")
+
+    if choice.get("action") == "parts":
+        parts = {p.get("id"): p for p in item.get("parts") or [] if isinstance(p, dict)}
+        found = [target(parts.get(c.get("id")) or {}, c) for c in choice.get("parts") or []
+                 if isinstance(c, dict)]
+    else:
+        found = [target(item, choice)]
+    return [a for a in found if isinstance(a, dict) and a.get("eventId")]
+
+
+def texts(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from texts(v)
+    elif isinstance(obj, dict):
+        for k in ("content", "text"):
+            if k in obj:
+                yield from texts(obj[k])
+
+
+def record_approvals(event, cfg):
+    """After db_get of one card on Paul's page: remember which invites his Yes covers."""
+    asked = event.get("tool_input") or {}
+    path = str(asked.get("path") or "").strip("/")
+    if not is_item_path(path) or not cfg["decisions_slug"] \
+            or str(asked.get("slug") or "").lower() != cfg["decisions_slug"]:
+        return
+    item = None
+    for text in texts(event.get("tool_response")):
+        for line in text.splitlines():
+            start = line.find("{")
+            if start < 0:
+                continue
+            try:
+                doc = json.JSONDecoder().raw_decode(line[start:])[0]
+            except ValueError:
+                continue
+            if isinstance(doc, dict) and isinstance(doc.get("data"), dict) \
+                    and str(doc.get("id") or "").split("/")[-1] == path.split("/")[-1]:
+                item = doc["data"]
+    store = approvals_path(event.get("session_id"))
+    saved = load_json(store, {})
+    now = time.time()
+    events = {k: v for k, v in saved.get("events", {}).items()
+              if v.get("item") != path and now - v.get("seen_at", 0) <= SOLO_TTL}
+    if item is not None and path not in saved.get("edited", []):
+        for a in approved_accepts(item):
+            events[str(a["eventId"])] = {"item": path, "title": a.get("title"),
+                                         "start": a.get("start"), "seen_at": now}
+    saved["events"] = events
+    save_json(store, saved)
+
+
 def check_pre(event, cfg):
     tool = str(event.get("tool_name") or "")
     tool_input = event.get("tool_input")
@@ -487,14 +694,23 @@ def check_pre(event, cfg):
         action = low.rsplit("__", 1)[-1]
         if CAL_READ.match(action):
             return
+        if action == "respond_to_event":
+            check_writer(low.split("__")[1], cfg)
+            check_accept(tool_input, event.get("session_id"), cfg)
+            return
         if action not in CAL_ALLOWED_WRITES:
-            deny("%s is not allowed. Agents never delete events, RSVP, decline, or change "
+            deny("%s is not allowed. Agents never delete events, decline, or change "
                  "calendars." % action)
         check_writer(low.split("__")[1], cfg)
         if action == "create_event":
             check_create(tool_input, cfg)
         else:
             check_update(tool_input, event.get("session_id"), cfg)
+        return
+
+    artifact = artifact_action(tool)
+    if artifact:
+        check_artifact(artifact, tool_input, event.get("session_id"))
         return
 
     if low.startswith("mcp__") and ("gmail" in low or "slack" in low):
@@ -753,8 +969,25 @@ def is_solo(ev, cfg):
     return True
 
 
+def my_status(ev, cfg):
+    """Paul's own answer on an event, lowercased; '' when he isn't on the guest list."""
+    mine = [a for a in ev.get("attendees") or [] if isinstance(a, dict)
+            and str(a.get("email", "")).lower() != cfg["agent_identity"]]
+    for match in (lambda a: cfg["calendar_id"]
+                  and str(a.get("email", "")).lower() == cfg["calendar_id"],
+                  lambda a: a.get("self"),
+                  lambda a: str(a.get("email", "")).lower() in cfg["owner_emails"]):
+        for a in mine:
+            if match(a):
+                return str(a.get("responseStatus") or "").lower()
+    return ""
+
+
 def record_post(event, cfg):
     tool = str(event.get("tool_name") or "").lower()
+    if artifact_action(tool) == "db_get":
+        record_approvals(event, cfg)
+        return
     if not tool.startswith("mcp__") or "calendar" not in tool.split("__")[1]:
         return
     action = tool.rsplit("__", 1)[-1]
@@ -775,6 +1008,7 @@ def record_post(event, cfg):
             rec = details(ev)
             rec["seen_at"] = now
             rec["solo"] = is_solo(ev, cfg)
+            rec["my_status"] = my_status(ev, cfg)
             creator = ev.get("creator") or {}
             rec["creator"] = str(creator.get("email", "")).lower() if isinstance(creator, dict) \
                 else ""

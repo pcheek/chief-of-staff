@@ -33,7 +33,10 @@ real invite, read it and pull out:
    matched event is `declined`, or his Sent mail has a `Declined:` reply to it.
 3. **On the calendar and accepted (or tentative).** Fine, nothing to do.
 4. **On the calendar but `needsAction`.** List it in `proposed_for_paul` as "not yet
-   accepted". Don't create a placeholder.
+   accepted", one entry per invite, never several together, with the event's `eventId`, exact
+   title and exact `start` as `get_event` shows them (for a recurring invite, the next
+   occurrence). The orchestrator makes each one a card, and Riley accepts it once Paul says Yes.
+   Say so if it collides with something that day. Don't create a placeholder.
 5. **Missing from the calendar.**
    - First search for an existing `NOTE: missing invite` at that time, and update it rather
      than making a duplicate.
@@ -49,8 +52,9 @@ real invite, read it and pull out:
 
 ## Never
 
-- Accept, decline or forward invites, or email anyone. Paul accepts from the email himself,
-  and the real event then replaces the note.
+- Accept, decline or forward invites, or email anyone. The orchestrator accepts the ones Paul
+  said Yes to. An invite that is missing from the calendar he accepts from the email himself, and
+  the real event then replaces the note.
 - Copy confidential email content into an event.
 ## Before you start
 

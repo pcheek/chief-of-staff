@@ -203,6 +203,55 @@ class GuidanceTest(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, "not a saved copy"):
                 self.g("pick-cards", "--json", "--items", path)
 
+    def day_cards(self, *items):
+        path = os.path.join(self.items_dir(), "items.jsonl")
+        with open(path, "w", encoding="utf-8") as fh:
+            for item in items:
+                item = dict({"status": "open", "kind": "you", "category": "conflict"}, **item)
+                fh.write(json.dumps({"id": item.pop("id"), "data": item}) + "\n")
+        return json.loads(self.g("day-cards", "--items", path))
+
+    def test_day_cards_puts_one_days_conflicts_on_one_card(self):
+        jan4 = {"dates": ["2027-01-04"], "why": "You are away."}
+        out = self.day_cards(
+            dict(jan4, id="a1", title="Board call", proposal="Keep, move or skip.",
+                 eventIds=["e1"]),
+            dict(jan4, id="a2", title="Team meeting", proposal="Keep, move or skip.",
+                 eventIds=["e2", "e1"], options=[{"id": "keep", "text": "Keep"}]),
+            dict(jan4, id="q", kind="question", title="Q9: a conflict rule?"),
+            dict(jan4, id="t", category="travel", title="Add a flight"),
+            dict(jan4, id="old", title="Settled", status="applied"),
+            {"id": "b", "title": "Alone that day", "dates": ["2027-01-05"]},
+            {"id": "wide", "title": "Two days", "dates": ["2027-01-06", "2027-01-07"]})
+        self.assertEqual(out["split"], [{"id": "wide", "title": "Two days",
+                                         "dates": ["2027-01-06", "2027-01-07"]}])
+        self.assertEqual(len(out["merge"]), 1)
+        m = out["merge"][0]
+        self.assertEqual((m["id"], m["close"]), ("day-2027-01-04-conflicts", ["a1", "a2"]))
+        card = m["write"]
+        self.assertEqual(card["title"], "Mon Jan 4: 2 conflicts")
+        self.assertEqual((card["dates"], card["kind"], card["status"], card["choice"]),
+                         (["2027-01-04"], "calendar", "open", None))
+        self.assertEqual([p["text"] for p in card["parts"]],
+                         ["Board call: Keep, move or skip.", "Team meeting: Keep, move or skip."])
+        self.assertEqual(card["parts"][1]["options"], [{"id": "keep", "text": "Keep"}])
+        self.assertEqual((card["eventIds"], card["why"]), (["e1", "e2"], "You are away."))
+
+    def test_day_cards_adds_to_the_days_card(self):
+        day = {"dates": ["2027-01-04"]}
+        base = dict(day, id="day-2027-01-04-conflicts", kind="calendar",
+                    title="Mon Jan 4: 2 conflicts", parts=[{"id": "a1", "text": "One"},
+                                                         {"id": "a2", "text": "Two"}])
+        new = dict(day, id="n1", title="Three", proposal="Pick.")
+        m = self.day_cards(base, new)["merge"][0]
+        self.assertEqual((m["id"], m["close"]), (base["id"], ["n1"]))
+        self.assertEqual([p["id"] for p in m["write"]["parts"]], ["a1", "a2", "n1"])
+        self.assertEqual(m["write"]["title"], "Mon Jan 4: 3 conflicts")
+        self.assertEqual(self.day_cards(base)["merge"], [])  # nothing new: left alone
+        # already decided: later conflicts get a card of their own, never the decided one's ID
+        m = self.day_cards(dict(base, status="queued"), new, dict(new, id="n2"))["merge"][0]
+        self.assertEqual((m["id"], m["close"]), (base["id"] + "-2", ["n1", "n2"]))
+
 
 if __name__ == "__main__":
     unittest.main()
