@@ -21,7 +21,7 @@ private memory repo that every run pulls from and pushes to; on the desktop,
     guidance.py init                         create the folder and seed questions
     guidance.py ask --agent A --question Q [--default D] [--context C] [--event ID]
     guidance.py open [--json]                open questions
-    guidance.py pick-cards [--open Q1,Q2] [--closed Q3] [--first Q4,Q5] [--json]
+    guidance.py pick-cards --items items.jsonl [more pages] [--first Q4,Q5] [--json]
                                              which open questions get a card this run (capped)
     guidance.py answer QID --answer TEXT [--rule TEXT] [--scope S]
     guidance.py add-rule --rule TEXT [--scope S] [--source TEXT]
@@ -342,30 +342,98 @@ def qid_list(text):
     return [q.upper() for q in re.split(r"[\s,]+", text or "") if q]
 
 
-def pick_cards(questions, open_cards=(), closed_cards=(), first=()):
-    """The open questions that get a new card this run, and how many wait for a later one.
+def question_ids(text):
+    """Every question ID named in the text, in order, with "Q232 to Q235" spelled out."""
+    out = []
+    for m in re.finditer(r"\bQ(\d+)(?:\s*(?:to|through|-|\u2013)\s*Q(\d+))?\b", text or ""):
+        first, last = int(m[1]), int(m[2] or m[1])
+        out += ["Q%d" % n for n in (range(first, last + 1) if 0 <= last - first < 50
+                                    else (first, last))]
+    return list(dict.fromkeys(out))
 
-    `first` goes ahead, in the order given (questions leaving a retired bundle, or that this
-    run's own items wait on), then the newest questions. A question that already has a card
-    of its own, open or closed, is never picked again.
+
+def read_items(paths):
+    """The page's items from saved db_list pages: JSON lines, a JSON array, or
+    {"documents": [...]}, each item with or without its "data" wrapper."""
+    items = {}
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read().strip()
+        try:
+            try:
+                docs = json.loads(text) if text else []
+            except json.JSONDecodeError:
+                docs = [json.loads(line) for line in text.splitlines() if line.strip()]
+            if isinstance(docs, dict):
+                docs = docs["documents"] if "documents" in docs else [docs]
+            for doc in docs:
+                item = dict(doc["data"] if isinstance(doc.get("data"), dict) else doc)
+                if "status" not in item:
+                    raise ValueError("an item has no status")
+                items[doc["id"]] = dict(item, id=doc["id"])
+        except (ValueError, KeyError, AttributeError, TypeError) as e:
+            sys.exit("%s is not a saved copy of the page's items (%s)" % (path, e))
+    return list(items.values())
+
+
+def sort_items(items):
+    """(questions with their own open card, those whose own card is closed, open bundles).
+
+    A question's own card is a question item about that question alone. An item still open
+    that names two or more questions is a bundle, and being named in one never counts as
+    having a card: a run once took it that way and left every bundle in place.
     """
+    live, done, bundles = set(), set(), []
+    for item in items:
+        title = question_ids(item.get("title"))
+        named = question_ids(" ".join(
+            [item.get("title") or "", item.get("proposal") or ""]
+            + [p.get("text") or "" for p in item.get("parts") or []]))
+        is_open = item["status"] in ("open", "queued", "running")
+        own = title if len(title) == 1 else named
+        if item.get("kind") == "question" and len(own) == 1:
+            (live if is_open else done).update(own)
+        elif item["status"] == "open" and len(named) > 1:
+            bundles.append(dict(item, questions=named))
+    bundles.sort(key=lambda i: (min(i.get("dates") or ["9999"]), i["id"]))
+    return live, done - live, bundles
+
+
+def pick_cards(questions, items=(), first=()):
+    """The open questions that get a new card this run, how many wait, and the bundles.
+
+    `first` (what this run's own items wait on) goes ahead, in the order given, then the
+    questions held in bundles, soonest bundle first, then the newest questions. A question
+    that already has a card of its own, open or closed, is never picked again. A bundle is
+    `ready` to close once none of its questions is still waiting for a card.
+    """
+    live, done, bundles = sort_items(items)
     by_id = {q["id"].upper(): q for q in questions if q["status"] == "open"}
-    carded = set(open_cards) | set(closed_cards)
     newest = sorted(by_id, key=lambda i: int(i[1:]), reverse=True)
-    queue = [i for i in dict.fromkeys(list(first) + newest) if i in by_id and i not in carded]
-    room = max(0, min(MAX_NEW_CARDS, MAX_OPEN_CARDS - len(set(open_cards))))
-    return [by_id[i] for i in queue[:room]], len(queue[room:])
+    order = list(first) + [q for b in bundles for q in b["questions"]] + newest
+    queue = [i for i in dict.fromkeys(order) if i in by_id and i not in live | done]
+    room = max(0, min(MAX_NEW_CARDS, MAX_OPEN_CARDS - len(live)))
+    picked, left = queue[:room], queue[room:]
+    out = []
+    for b in bundles:
+        waiting = [q for q in b["questions"] if q in left]
+        out.append({"id": b["id"], "kind": b.get("kind"), "title": b.get("title"),
+                    "questions": b["questions"], "waiting": waiting, "ready": not waiting})
+    return [by_id[i] for i in picked], len(left), out
 
 
 def cmd_pick_cards(args, data):
-    picked, waiting = pick_cards(data["questions"], qid_list(args.open),
-                                 qid_list(args.closed), qid_list(args.first))
+    picked, waiting, bundles = pick_cards(data["questions"], read_items(args.items),
+                                          qid_list(args.first))
     if args.json:
-        print(json.dumps({"cards": picked, "waiting": waiting}, indent=1))
+        print(json.dumps({"cards": picked, "waiting": waiting, "bundles": bundles}, indent=1))
         return
     for q in picked:
         print("%s [%s] %s\n    default: %s" % (q["id"], q["agent"], q["question"],
                                                q.get("default") or "-"))
+    for b in bundles:
+        print("bundle %s (%s): %s" % (b["id"], ", ".join(b["questions"]), "ready to close"
+              if b["ready"] else "keep open, waiting on " + ", ".join(b["waiting"])))
     print("%d new cards, %d questions waiting" % (len(picked), waiting))
 
 
@@ -680,9 +748,9 @@ def main():
     p = sub.add_parser("open")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("pick-cards")
-    p.add_argument("--open", help="question IDs whose own card is open or queued now")
-    p.add_argument("--closed", help="question IDs whose own card is already closed")
-    p.add_argument("--first", help="question IDs to card first, most urgent first")
+    p.add_argument("--items", nargs="+", required=True,
+                   help="saved copy of the page's whole items collection, every page of it")
+    p.add_argument("--first", help="question IDs this run's items wait on, soonest first")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("answer")
     p.add_argument("qid")
