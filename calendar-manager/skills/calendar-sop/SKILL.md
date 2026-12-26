@@ -30,8 +30,11 @@ the guardrails.
   - all-day `Travel: <place>` events where Paul is the only other attendee
 
   Never a commute, and never a drive of an hour or less. Callie events use the travel color.
-- **Never RSVP, accept or decline.** Declining notifies the organizer. If an event should be
+- **Never decline or answer maybe.** Declining notifies the organizer. If an event should be
   declined (for example during out-of-office time), make a red note and ask Paul.
+- **Accept only on Paul's Yes.** The run accepts one invite at a time, after Paul said Yes to
+  that event on its own card or on its day's conflict card. The guard reads his Yes from the
+  page. No other agent ever RSVPs.
 - **Never message anyone.** No email, Slack or reschedule requests. When someone else's meeting
   needs to move, ask Paul and propose the move.
 - **Create** only on Paul's own calendar, with no guests (Callie aside), no Google Meet, and
@@ -176,8 +179,9 @@ Google Calendar's working location always matches the commute blocks (local time
 ## Invites and offered times
 
 - Every invite Paul hasn't declined belongs on his calendar. If one is missing, put a red,
-  busy `NOTE: missing invite` placeholder at its time and report it. Paul accepts from the
-  email, because agents never RSVP.
+  busy `NOTE: missing invite` placeholder at its time and report it. Paul accepts that
+  one from the email. An invite that is on the calendar but unanswered gets its own card, and
+  Riley accepts it when he says Yes.
 - Times Paul offers by email, himself or through his scheduler, are reported, never held.
   No agent creates a `HOLD:` or any other event for an offered time (Paul, 2026-11-30).
   The run report lists open offers, double offers, and confirmed times that never reached

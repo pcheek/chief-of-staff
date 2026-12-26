@@ -171,7 +171,8 @@ Paul's other sessions are unaffected.
 | Change `colorId` and free/busy on any event, silently | Adding or removing guests, Meet links, rooms, guest permissions |
 | Change time, title, description and location on solo events (created by the agents, or read and confirmed guest-free in the last 30 minutes) | Editing anything else on events with guests |
 | Invite **only** Callie, to `Flight:`, `Train:` or `Bus:` events, `Drive:` events over 60 minutes, and all-day `Travel:` events, all in the travel color | Callie on commutes, drive time, or drives of an hour or less |
-| Gmail drafts | RSVPs and declines, Gmail send, reply and forward, Slack send |
+| Gmail drafts | Declines, maybes, and any accept without Paul's Yes; Gmail send, reply and forward, Slack send |
+| Accept one invite, after Paul's own Yes to that event was read from his Command Center in the last 30 minutes, and only if its title and start haven't changed | Writing Paul's side of a card (`choice`, or status `queued`), or accepting from a card edited in the same session |
 | | Raw Calendar API calls through Bash or WebFetch (working locations go through the Riley relay, which allows nothing else) |
 | | Any mention of the guard's state or config paths, keyed off the real resolved paths, not a hardcoded folder name |
 | | Writes to the guard's code, or to the memory repo's `.claude/`, `.gitignore` or `.gitattributes` |
@@ -182,6 +183,9 @@ Paul's other sessions are unaffected.
 | | With the cloud config: writes through any connector other than Riley's, or to any calendar but `paul@cheek.org` by explicit id |
 
 A denied call is final. The agent logs a question instead.
+
+The accept check reads the page named by `decisions_slug` in the guard's config, which defaults
+to the live Command Center. An empty value turns accepts off.
 
 Nothing the agents learn can loosen the guard. The guard is code, and it reads only its
 config:

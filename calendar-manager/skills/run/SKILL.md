@@ -7,8 +7,8 @@ description: "Scheduled-task entry point for calendar-manager. Invoke as /calend
 
 This is the prompt a cloud routine fires (or a desktop scheduled task, as a fallback).
 Invoking it, or running inside the memory repo, marks the session as guarded: the hook
-then blocks deletes, invites (Callie on travel aside), RSVPs, outbound messages, force
-pushes, and any touch of the guard's state or config for the rest of the session.
+then blocks deletes, invites (Callie on travel aside), RSVPs (except accepting an invite Paul
+said Yes to), outbound messages, force pushes, and any touch of the guard's state or config for the rest of the session.
 
 **Memory.** Everything the agents learn lives in the memory folder: in the cloud, a clone
 of the private `pcheek/memory-manager` repo, pushed straight to its `main` branch
@@ -93,15 +93,30 @@ cadence check). Its report can be long: lead with counts per agent.
    Riley), `skip` is nothing, `change` is `note` instead of that part. On an item with
    `options`, `do` carries `choice.option` (the id Paul picked) and `choice.optionText`:
    do that option and nothing from the others (on a `you` item, Paul handles it, so
-   record the pick and change nothing). Apply them within the guardrails, through the same tools
+   record the pick and change nothing). A part with its own `options` works the same way: its
+   entry in `choice.parts` carries `option` and `optionText`. Apply them within the guardrails, through the same tools
    and agents as any other change (working locations through `calendar_call.py create
    --working-location`, out-of-office through `presence.py ooo`).
    - **Do what you can, hand back the rest.** Split an instruction into its parts. Do every
-     part the guardrails allow. A part only Paul can do (message or notify someone, RSVP,
-     decline, book) becomes a new `kind: "you"` item saying exactly what to do. A part that is
+     part the guardrails allow. A part only Paul can do (message or notify someone,
+     decline, answer maybe, book) becomes a new `kind: "you"` item saying exactly what to do. A part that is
      already true (the meeting is already declined, the block already exists) counts as done.
      Then mark the item `applied`, with `applied.result` naming what changed and what went
      back to Paul. Mark it `failed` only when no part of it could be done.
+   - **Accept an invite Paul said Yes to.** Only when the item, the part he said Yes to or the
+     option he picked carries `accept: {eventId, title, start}`. You do this yourself, never an
+     agent, one invite at a time, while the item is still `queued` or `running`:
+     1. Read the item with `db_get` (`items/<id>`), then the event with `get_event`. The guard
+        takes Paul's Yes from that read, never from what an agent says.
+     2. Call `respond_to_event` with exactly what `calendar_call.py accept --event <eventId>`
+        prints.
+     3. Read the event again. Only when Paul shows as `accepted` does it count as done. If he
+        doesn't, or the call failed or was denied, hand it back as a `you` item ("Accept <event>
+        yourself: <why it didn't go through>"), and never retry another way.
+
+     A changed title or start, an event that already started (a recurring series counts from its
+     first meeting) or an answer Paul already gave is refused: hand back the first two, and count
+     the last as done. Never decline, never answer maybe, never add a comment.
    - **Open questions never block an approval.** If the proposal waits on an open question,
      Paul approving it accepts that question's default: record it with `G answer <Q> --answer
      "<default>"`, push, then apply. Question items Paul **ignored** (`status: "ignored"`,
@@ -200,12 +215,41 @@ cadence check). Its report can be long: lead with counts per agent.
      unless a decision record shows it; cite it (`G<n>`, the item id) or say "proposed".
    - **One date per item.** An item's `dates` hold one day, unless every day is the same
      event (a trip, a multi-day conference). Unrelated decisions on different days are
-     separate items, never one item with parts: a triple-booked Jan 11 and an open offer
+     separate items, never one item with parts, and so are unrelated decisions on one day
+     (conflicts aside, see below): a triple-booked Jan 11 and an open offer
      for Mar 18 are two items.
+   - **One card per day of conflicts.** All the conflicts on one day go on one `kind:
+     "calendar"` card with the id `day-<YYYY-MM-DD>-conflicts`, category `conflict`, titled like
+     `Mon Jan 4: 6 conflicts`. Each conflict is one part, `{id, text, date, options}`: `text`
+     names the event, its time and what it collides with, and `options` are the real ways out of
+     that conflict (keep, move, skip), each saying what happens to every event in it. Something
+     that runs for days (an out-of-office week) is one card per day. A day with one conflict gets
+     a card with one part. When the day already has an open card, add the new conflict to it.
+   - **One card per invite.** An invite waiting for Paul's answer is one `kind: "calendar"` item,
+     titled `Accept <event>?`, with `accept: {eventId, title, start}` copied exactly from
+     `get_event` (`start` is its `dateTime`, or its `date` when all day; for a recurring event, the
+     next occurrence) and a proposal saying Riley accepts it on Yes. Never two invites on a card,
+     never a `you` item. When the invite is part of a conflict, it is decided on that day's card
+     instead: put `accept` on the option that keeps it, and write no second card.
+   - **Tidy the open cards, every run.** Save the page's `items` to a file, then:
+     1. `G day-cards --items <file>`. For each entry in `merge`, write `write` to `items/<id>`,
+        giving every part that has none its `options`, and shortening its `text` to the event, the
+        time and the collision. Then close each id in `close`: `status: "applied"`,
+        `applied.result` "Moved to the <day> card". For each entry in `split`, write that card's
+        conflicts to each day's card, then close it the same way.
+     2. Split any open card that asks about several invites into one card per invite, and close it.
+     3. Close an open card when its event has started, was cancelled or is already answered: read
+        the event first, and say which in `applied.result`. When only some of a card's parts are
+        over, write the card again without them.
+
+     Write the new card before closing the old one, never delete one, and send every write to an
+     existing item with `ifVersion` from your read: if it fails, Paul just decided that card, so
+     leave it. Never touch an item that isn't `open`. In a dry run, only list what would change.
    - **A choice is options, not parts.** When Paul must pick one of several (which of
      three events keeps Jan 11), write `options: [{id, text, recommended}]`: 2 to 5, each
      self-contained (event, day, time, what happens to the others), `recommended: true`
-     on at most one, and no `parts`. Never phrase a pick-one as yes/no parts, since Yes
+     on at most one, and no `parts` (a day's conflict card is the one card whose parts have
+     options). Never phrase a pick-one as yes/no parts, since Yes
      on one option says nothing about the others.
    - **The script picks which questions get a card.** The backlog is far bigger than Paul can
      answer at once, so never card every open question. Save the page's whole `items`
@@ -271,7 +315,8 @@ end of the conversation. The session stays guarded, so the same guardrails apply
 - Run `git` on the memory folder yourself, `git add -f`, or force-push. `G sync` is the only
   way memory gets committed.
 
-- Delete events, invite anyone except Callie on qualifying travel, RSVP, or message anyone.
+- Delete events, invite anyone except Callie on qualifying travel, decline, answer maybe, or
+  message anyone. Accept only what Paul said Yes to on its card (step 3b).
   The hook enforces this. If a call is denied, the answer is a question, not a workaround.
 - Re-ask a question that's already open. `guidance.py ask` deduplicates, and the report
   shows how many times each one has come up.
