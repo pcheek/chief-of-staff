@@ -104,6 +104,39 @@ class GuidanceTest(unittest.TestCase):
                          "instruction:i_20261006T090000_ab12, correcting G1")
         self.assertEqual(rules["G1"]["status"], "superseded")
 
+    def backlog(self, n, answered=()):
+        qs = [{"id": "Q%d" % i, "agent": "a", "question": "Question %d?" % i, "default": "",
+               "context": "", "events": [], "created": "2026-10-01", "last_asked": "",
+               "times_asked": 1, "status": "answered" if i in answered else "open"}
+              for i in range(1, n + 1)]
+        with open(os.path.join(self.tmp.name, "guidance.json"), "w") as fh:
+            json.dump({"rules": [], "questions": qs}, fh)
+
+    def pick(self, *args):
+        out = json.loads(self.g("pick-cards", "--json", *args))
+        return [q["id"] for q in out["cards"]], out["waiting"]
+
+    def test_pick_cards_caps_new_cards_per_run(self):
+        self.backlog(251)
+        ids, waiting = self.pick()
+        self.assertEqual(ids, ["Q%d" % i for i in range(251, 236, -1)])
+        self.assertEqual(waiting, 236)
+
+    def test_pick_cards_caps_open_cards(self):
+        self.backlog(60)
+        ids, waiting = self.pick("--open", ",".join("Q%d" % i for i in range(1, 21)))
+        self.assertEqual(ids, ["Q60", "Q59", "Q58", "Q57", "Q56"])
+        self.assertEqual(waiting, 35)
+        ids, _ = self.pick("--open", ",".join("Q%d" % i for i in range(1, 31)))
+        self.assertEqual(ids, [])
+
+    def test_pick_cards_order_and_no_repeats(self):
+        self.backlog(30, answered={7})
+        ids, _ = self.pick("--first", "q5,Q7,Q99,Q3,Q5,Q2", "--open", "Q30", "--closed", "Q29,Q2")
+        self.assertEqual(ids[:3], ["Q5", "Q3", "Q28"])
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertFalse({"Q2", "Q7", "Q29", "Q30", "Q99"} & set(ids))
+
 
 if __name__ == "__main__":
     unittest.main()

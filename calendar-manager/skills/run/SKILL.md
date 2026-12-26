@@ -207,7 +207,15 @@ cadence check). Its report can be long: lead with counts per agent.
      self-contained (event, day, time, what happens to the others), `recommended: true`
      on at most one, and no `parts`. Never phrase a pick-one as yes/no parts, since Yes
      on one option says nothing about the others.
-   - **One question per question item.** Every open question Paul has not answered gets
+   - **The script picks which questions get a card.** The backlog is far bigger than Paul can
+     answer at once, so never card every open question. Run `G pick-cards --json --open <IDs>
+     --closed <IDs> --first <IDs>` and write a card for each question in `cards`, no others.
+     `--open` is every question whose own item is open or queued now, `--closed` every
+     question whose own item is closed, and `--first` the questions in bundles you are
+     retiring, then the ones this run's items wait on, soonest date first. The cap is 15 new
+     cards a run and 25 open at once. The rest (`waiting`) stay in `questions.md` with their
+     defaults in force, and later runs card them as room opens.
+   - **One question per question item.** Each picked question gets
      exactly one `kind: "question"` item, whose title is `Q<n>: ` and the question, whose
      `proposal` is the default and what it does, and which holds that question only. A
      `you` or `calendar` item never restates, bundles or chases open questions ("answer
@@ -216,7 +224,8 @@ cadence check). Its report can be long: lead with counts per agent.
    - **Retire the bundles.** An open item from an earlier run that bundles several
      questions, or chases questions that now have their own items, is closed: set
      `status: "applied"` with `applied.result` "Replaced by the separate question cards
-     Q<n>, Q<n>" (after making sure each has its own open item). Never delete it. Record what this run
+     Q<n>, Q<n>" (after making sure each has its own item or is already answered; if the cap
+     left one waiting, the bundle stays open until a later run). Never delete it. Record what this run
    did on its own as `status: "applied"` items, so the page is the full record.
 7c. **Publish the rules.** Write the page's `config/calendar_rules` document: `{rules: [{id,
    rule, scope}], updated_at}` from `G rules --json` (active rules only). The Instruct tab
@@ -230,14 +239,15 @@ cadence check). Its report can be long: lead with counts per agent.
    - Childcare flags, if any.
    - Missing invites and offered times not on the calendar, one line each.
    - Proposals, one line each.
-   - **Questions**: run `G open`, after the push. Number them with their IDs (`Q7`), each with its
-     default in brackets.
+   - **Questions**: the ones carded this run, after the push, numbered with their IDs (`Q7`),
+     each with its default in brackets, then one line with how many are waiting. In a dry
+     run, list what `G pick-cards` would pick.
 
      Finish with the Calendar Decisions link: "Decide these there (Do it / Revise / Ignore),
      or reply in this chat (for example 'Q7: red. Q9: skip Fridays') and I'll save it so I
      do it that way from now on."
 
-   If there's nothing to report and no open questions, say so in one line.
+   If there's nothing to report and no new question cards, say so in one line.
 
 ## When Paul replies in this session
 

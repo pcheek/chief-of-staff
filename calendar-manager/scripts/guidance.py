@@ -21,6 +21,8 @@ private memory repo that every run pulls from and pushes to; on the desktop,
     guidance.py init                         create the folder and seed questions
     guidance.py ask --agent A --question Q [--default D] [--context C] [--event ID]
     guidance.py open [--json]                open questions
+    guidance.py pick-cards [--open Q1,Q2] [--closed Q3] [--first Q4,Q5] [--json]
+                                             which open questions get a card this run (capped)
     guidance.py answer QID --answer TEXT [--rule TEXT] [--scope S]
     guidance.py add-rule --rule TEXT [--scope S] [--source TEXT]
     guidance.py supersede GID --rule TEXT [--source TEXT]
@@ -57,6 +59,10 @@ ROOT, HOME, STATE, CONFIG = _P["root"], _P["home"], _P["state"], _P["config"]
 REL = os.path.relpath(HOME, ROOT)  # "." in the legacy layout, "calendar" in memory-manager
 DATA = os.path.join(HOME, "guidance.json")
 SYNCED = ["guidance.json", "guidance.md", "questions.md", "runs", "conflict-flags"]
+# Question cards: at most this many new ones per run, and this many open at once. Without a
+# cap, one card per open question would put the whole backlog on Paul's page in one run.
+MAX_NEW_CARDS = 15
+MAX_OPEN_CARDS = 25
 NETWORK_ERRORS = re.compile(r"could not resolve|connection|timed out|unable to access|"
                             r"\b(429|500|502|503|504)\b|early eof|remote end hung up", re.I)
 REJECTED = re.compile(r"rejected|non-fast-forward|fetch first|failed to push", re.I)
@@ -330,6 +336,37 @@ def cmd_open(args, data):
     for q in qs:
         print("%s [%s] %s\n    default: %s" % (q["id"], q["agent"], q["question"],
                                                q.get("default") or "-"))
+
+
+def qid_list(text):
+    return [q.upper() for q in re.split(r"[\s,]+", text or "") if q]
+
+
+def pick_cards(questions, open_cards=(), closed_cards=(), first=()):
+    """The open questions that get a new card this run, and how many wait for a later one.
+
+    `first` goes ahead, in the order given (questions leaving a retired bundle, or that this
+    run's own items wait on), then the newest questions. A question that already has a card
+    of its own, open or closed, is never picked again.
+    """
+    by_id = {q["id"].upper(): q for q in questions if q["status"] == "open"}
+    carded = set(open_cards) | set(closed_cards)
+    newest = sorted(by_id, key=lambda i: int(i[1:]), reverse=True)
+    queue = [i for i in dict.fromkeys(list(first) + newest) if i in by_id and i not in carded]
+    room = max(0, min(MAX_NEW_CARDS, MAX_OPEN_CARDS - len(set(open_cards))))
+    return [by_id[i] for i in queue[:room]], len(queue[room:])
+
+
+def cmd_pick_cards(args, data):
+    picked, waiting = pick_cards(data["questions"], qid_list(args.open),
+                                 qid_list(args.closed), qid_list(args.first))
+    if args.json:
+        print(json.dumps({"cards": picked, "waiting": waiting}, indent=1))
+        return
+    for q in picked:
+        print("%s [%s] %s\n    default: %s" % (q["id"], q["agent"], q["question"],
+                                               q.get("default") or "-"))
+    print("%d new cards, %d questions waiting" % (len(picked), waiting))
 
 
 def cmd_answer(args, data):
@@ -642,6 +679,11 @@ def main():
     p.add_argument("--event")
     p = sub.add_parser("open")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("pick-cards")
+    p.add_argument("--open", help="question IDs whose own card is open or queued now")
+    p.add_argument("--closed", help="question IDs whose own card is already closed")
+    p.add_argument("--first", help="question IDs to card first, most urgent first")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("answer")
     p.add_argument("qid")
     p.add_argument("--answer", required=True)
@@ -672,7 +714,7 @@ def main():
             "init": cmd_init, "ask": cmd_ask, "open": cmd_open, "answer": cmd_answer,
             "add-rule": cmd_add_rule, "supersede": cmd_supersede, "rules": cmd_rules,
             "tick": cmd_tick, "candidates": cmd_candidates, "promoted": cmd_promoted,
-            "where": cmd_where, "sync": cmd_sync,
+            "where": cmd_where, "sync": cmd_sync, "pick-cards": cmd_pick_cards,
         }[args.cmd](args, data)
 
 
