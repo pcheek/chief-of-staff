@@ -338,8 +338,17 @@ def cmd_open(args, data):
                                                q.get("default") or "-"))
 
 
-def qid_list(text):
-    return [q.upper() for q in re.split(r"[\s,]+", text or "") if q]
+def qid_list(text, questions):
+    """Question IDs from a typed list. "49", "q49" and "Q49" are the same question; anything
+    that names no question stops the command. A run once passed bare numbers, which were
+    ignored without a word, and the questions it wanted first got no cards."""
+    known = {q["id"].upper() for q in questions}
+    typed = [t for t in re.split(r"[\s,]+", text or "") if t]
+    ids = [re.sub(r"^Q?0*(?=\d)", "Q", t.upper()) for t in typed]
+    unknown = [t for t, i in zip(typed, ids) if i not in known]
+    if unknown:
+        sys.exit("no such question: %s (IDs look like Q49)" % ", ".join(unknown))
+    return ids
 
 
 def question_ids(text):
@@ -424,7 +433,7 @@ def pick_cards(questions, items=(), first=()):
 
 def cmd_pick_cards(args, data):
     picked, waiting, bundles = pick_cards(data["questions"], read_items(args.items),
-                                          qid_list(args.first))
+                                          qid_list(args.first, data["questions"]))
     if args.json:
         print(json.dumps({"cards": picked, "waiting": waiting, "bundles": bundles}, indent=1))
         return
