@@ -147,10 +147,21 @@ class GuidanceTest(unittest.TestCase):
     def test_pick_cards_order_and_no_repeats(self):
         self.backlog(30, answered={7})
         items = self.own(30) + self.own(29, 2, status="expired")
-        ids, _, _ = self.pick(items, "--first", "q5,Q7,Q99,Q3,Q5,Q2")
+        ids, _, _ = self.pick(items, "--first", "q5,Q7,Q3,Q5,Q2")
         self.assertEqual(ids[:3], ["Q5", "Q3", "Q28"])
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertFalse({"Q2", "Q7", "Q29", "Q30", "Q99"} & set(ids))
+        self.assertFalse({"Q2", "Q7", "Q29", "Q30"} & set(ids))
+
+    def test_pick_cards_first_takes_bare_numbers(self):
+        self.backlog(30)
+        self.assertEqual(self.pick((), "--first", "5, 003 q4,Q2")[0][:4],
+                         ["Q5", "Q3", "Q4", "Q2"])
+
+    def test_pick_cards_first_rejects_unknown_ids(self):
+        self.backlog(30)
+        for bad in ("Q5,Q99", "99", "G5", "Q5;Q3"):
+            with self.assertRaisesRegex(AssertionError, "no such question"):
+                self.pick((), "--first", bad)
 
     def test_pick_cards_a_bundled_question_has_no_card_yet(self):
         self.backlog(60, answered={12})
