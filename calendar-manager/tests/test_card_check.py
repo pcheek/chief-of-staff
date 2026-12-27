@@ -96,11 +96,17 @@ class OneThingTest(unittest.TestCase):
 
     def test_never_a_meet_link_chore(self):
         for text in ("Remove the Meet link from Travel: Lisbon", "Turn off auto-Meet in settings",
-                     "Start it Monday and remove the auto-added Google Meet link."):
+                     "Start it Monday and remove the auto-added Google Meet link.",
+                     "Take the Meet link off Travel: Lisbon", "Turn off Google Meet for Riley",
+                     "Remove Google Meet from the event"):
             self.assertEqual(len(self.check(proposal=text)), 1, text)
             self.assertEqual(len(self.check(title=text)), 1, text)
         for ok in ("Take the meeting off Monday", "Join by the Google Meet link",
-                   "Move it. The Meet link stays."):
+                   "Move it. The Meet link stays.",
+                   "Take the Google Meet call from the car", "Clear 3pm for the Google Meet with Dana",
+                   "Drop the Google Meet at 3pm and keep the board call",
+                   "Turn the 2pm into a Google Meet", "Clearly the Google Meet link works",
+                   "Take the call on the Google Meet link", "Drop the 2pm, join by the Meet link"):
             self.assertEqual(self.check(proposal=ok), [], ok)
 
     def test_finished_work_and_status_writes_pass(self):

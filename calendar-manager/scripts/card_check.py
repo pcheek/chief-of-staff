@@ -29,8 +29,16 @@ CLAIM = re.compile(
     % (WHO, VERB, VERB, WHO), re.I)
 QUESTION = re.compile(r"\bQ\d+\b(?!\s+20\d\d)", re.I)  # "Q4 2026" is a quarter
 ASIDE = re.compile(r"(?:^|[.;!?]\s+)(?:also,\s+)?separately,", re.I)
-MEET = re.compile(r"\b(?:remov|delet|tak|strip|turn|clear|drop)\w*\b[^.;!?]{0,60}\b(?:"
-                  r"google[ -]meet|meet[ -](?:video[ -])?link|auto-?meet)", re.I)
+# Taking the link off, not the call itself: "Take the Google Meet call from the car" is fine.
+MEET_LINK = r"(?:(?:google[ -])?meet[ -](?:video[ -])?(?:link|conferenc\w*)|auto-?meet)"
+MEET = re.compile(
+    r"\b(?:remov(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|strip(?:s|ped|ping)?|clear(?:s|ed|ing)?"
+    r"|drop(?:s|ped|ping)?)\b[^,.;!?]{0,60}\b%(link)s"
+    r"|\b(?:remov(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|strip(?:s|ped|ping)?|tak(?:e|es|ing))\b"
+    r"[^,.;!?]{0,60}\bgoogle[ -]meet\s+(?:off\b|(?:from|on)\s+(?:the|this|that|its?|travel:))"
+    r"|\btak(?:e|es|ing)\b[^,.;!?]{0,60}\b%(link)s\s+(?:off|out)\b"
+    r"|\bturn(?:s|ed|ing)?\s+off\b[^,.;!?]{0,60}\b(?:google[ -]meet|%(link)s)"
+    % {"link": MEET_LINK}, re.I)
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
 
 
