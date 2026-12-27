@@ -35,6 +35,20 @@ class GuidanceTest(unittest.TestCase):
         self.g("init")
         self.assertEqual(len(self.data()["questions"]), n)
 
+    def test_ask_refuses_two_decisions_in_one_question(self):
+        self.g("init")
+        before = len(self.data()["questions"])
+        ask = ["ask", "--agent", "travel-planner", "--question",
+               "When do you leave for the flights on Mar 1 and Mar 9?"]
+        out = subprocess.run([sys.executable, GUIDANCE, *ask], capture_output=True, text=True,
+                             env=self.env, timeout=20)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("Mar 1, Mar 9", out.stderr)
+        self.assertEqual(len(self.data()["questions"]), before)
+        self.g(*ask, "--one-answer")
+        self.assertIn("already open", self.g(*ask))  # asked before: counted, not refused
+        self.assertEqual(len(self.data()["questions"]), before + 1)
+
     def test_answered_seed_is_not_reasked(self):
         self.g("init")
         self.g("answer", "Q1", "--answer", "red", "--rule", "Notes are red.")
