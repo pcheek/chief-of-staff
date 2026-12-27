@@ -386,13 +386,14 @@ def read_items(paths):
 
 
 def sort_items(items):
-    """(questions with their own open card, those whose own card is closed, open bundles).
+    """(questions with their own open card, those whose own card is closed, open bundles,
+    questions named by closed bundles, latest bundle first).
 
     A question's own card is a question item about that question alone. An item still open
     that names two or more questions is a bundle, and being named in one never counts as
     having a card: a run once took it that way and left every bundle in place.
     """
-    live, done, bundles = set(), set(), []
+    live, done, bundles, shut = set(), set(), [], []
     for item in items:
         title = question_ids(item.get("title"))
         named = question_ids(" ".join(
@@ -404,22 +405,26 @@ def sort_items(items):
             (live if is_open else done).update(own)
         elif item["status"] == "open" and len(named) > 1:
             bundles.append(dict(item, questions=named))
+        elif not is_open and len(named) > 1:
+            shut.append(dict(item, questions=named))
     bundles.sort(key=lambda i: (min(i.get("dates") or ["9999"]), i["id"]))
-    return live, done - live, bundles
+    shut.sort(key=lambda i: (max(i.get("dates") or [""]), i["id"]), reverse=True)
+    return live, done - live, bundles, [q for i in shut for q in i["questions"]]
 
 
 def pick_cards(questions, items=(), first=()):
     """The open questions that get a new card this run, how many wait, and the bundles.
 
     `first` (what this run's own items wait on) goes ahead, in the order given, then the
-    questions held in bundles, soonest bundle first, then the newest questions. A question
-    that already has a card of its own, open or closed, is never picked again. A bundle is
-    `ready` to close once none of its questions is still waiting for a card.
+    questions held in open bundles, soonest bundle first, then those a closed bundle left open
+    (closing it took away the only card they had), then the newest questions. A question that
+    already has a card of its own, open or closed, is never picked again. A bundle is `ready`
+    to close once none of its questions is still waiting for a card.
     """
-    live, done, bundles = sort_items(items)
+    live, done, bundles, orphans = sort_items(items)
     by_id = {q["id"].upper(): q for q in questions if q["status"] == "open"}
     newest = sorted(by_id, key=lambda i: int(i[1:]), reverse=True)
-    order = list(first) + [q for b in bundles for q in b["questions"]] + newest
+    order = list(first) + [q for b in bundles for q in b["questions"]] + orphans + newest
     queue = [i for i in dict.fromkeys(order) if i in by_id and i not in live | done]
     room = max(0, min(MAX_NEW_CARDS, MAX_OPEN_CARDS - len(live)))
     picked, left = queue[:room], queue[room:]

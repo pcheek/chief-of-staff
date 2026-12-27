@@ -219,6 +219,29 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.pre(self.DB + "db_write_files", {"files": [
             {"op": "set", "path": "items/c1", "file_path": f + ".missing"}]}), "deny")
 
+    def test_a_card_needs_its_dates_and_real_approvals(self):
+        self.guard_session()
+        with open(os.path.join(self.tmp.name, "guidance.json"), "w", encoding="utf-8") as fh:
+            json.dump({"rules": [{"id": "G3"}], "questions": [
+                {"id": "Q8", "status": "answered"}, {"id": "Q9", "status": "open"}]}, fh)
+
+        def write(**data):
+            data = dict({"title": "Card", "status": "open"}, **data)
+            got = {self.pre(self.DB + "db_write", {"slug": self.PAGE, "ops": [
+                {"op": "set", "path": "items/c1", "data": data}]}),
+                self.pre("ArtifactData", {"action": "set", "path": "items/c1", "data": data})}
+            self.assertEqual(len(got), 1, data)
+            return got.pop()
+        trip = "Mon Dec 28 2026 and Wed Jan 6 2027"
+        self.assertEqual(write(when=trip, dates=["2026-12-28"]), "deny")
+        self.assertEqual(write(when=trip, dates=["2026-12-28", "2027-01-06"]), "allow")
+        self.assertEqual(write(when=trip, dates=["2026-12-28"], status="applied"), "allow")
+        self.assertEqual(write(why="You approved the move."), "deny")
+        self.assertEqual(write(why="You approved the move (Q9)."), "deny")
+        self.assertEqual(write(why="You approved the move (Q8)."), "allow")
+        self.assertEqual(self.pre(self.DB + "db_write", {"slug": self.PAGE, "ops": [
+            {"op": "update", "path": "items/c1", "data": {"status": "applied"}}]}), "allow")
+
     def test_a_card_edited_in_this_run_cannot_approve(self):
         self.guard_session()
         self.see_event(self.INVITE)
@@ -375,6 +398,8 @@ class GuardTest(unittest.TestCase):
               "workingLocationProperties": {"type": "CUSTOM_LOCATION", "customLocationLabel": "MIT"},
               "startTime": "2026-10-02T07:00:00-04:00", "endTime": "2026-10-02T15:00:00-04:00"}
         self.assertEqual(self.pre(CAL + "create_event", wl), "allow")
+        for extra in ({"availability": "AVAILABILITY_FREE"}, {"visibility": "public"}):
+            self.assertEqual(self.pre(CAL + "create_event", dict(wl, **extra)), "deny")
         self.assertEqual(self.pre(CAL + "create_event", dict(wl, workingLocationProperties=None)),
                          "deny")
         self.assertEqual(self.pre(CAL + "create_event", dict(

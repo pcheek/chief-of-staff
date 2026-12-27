@@ -194,6 +194,19 @@ class GuidanceTest(unittest.TestCase):
             {"kind": "you", "title": "Forward the confirmation", "why": "Q3 and Q4 wait on it."}])
         self.assertEqual(bundles, [])
 
+    def test_pick_cards_closed_bundles_leave_no_question_behind(self):
+        self.backlog(40, answered={4})
+        items = [
+            {"id": "old", "kind": "you", "title": "Answer Q2 and Q3", "status": "applied",
+             "dates": ["2026-12-06"]},
+            {"id": "new", "kind": "you", "title": "Answer Q4, Q5 and Q6", "status": "expired",
+             "dates": ["2026-12-13"]},
+            {"id": "live", "kind": "you", "title": "Answer Q8 and Q9"}] + self.own(6, status="ignored")
+        ids, _, bundles = self.pick(items, "--first", "Q7")
+        self.assertEqual(ids[:7], ["Q7", "Q8", "Q9", "Q5", "Q2", "Q3", "Q40"])
+        self.assertNotIn("Q6", ids)  # it had a card of its own
+        self.assertEqual([b["id"] for b in bundles], ["live"])
+
     def test_pick_cards_rejects_a_file_that_is_not_the_items(self):
         self.backlog(3)
         path = os.path.join(self.items_dir(), "bad.json")

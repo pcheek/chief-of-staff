@@ -122,7 +122,8 @@ class CalendarCallTest(unittest.TestCase):
         self.assertEqual(body["eventType"], "WORKING_LOCATION")
         self.assertEqual(body["workingLocationProperties"]["customLocationLabel"], "Singapore")
         self.assertEqual(body["startTime"], "2026-10-12T07:00:00+08:00")
-        self.assertNotIn("notificationLevel", body)
+        for field in ("notificationLevel", "availability", "visibility"):  # refused by Google
+            self.assertNotIn(field, body)
         with contextlib.redirect_stdout(io.StringIO()) as out:
             cc.main(["create", "--zone", "Asia/Singapore", "--start", "2026-10-12 20:00",
                      "--end", "2026-10-13 07:00", "--summary", "OOO", "--ooo"])

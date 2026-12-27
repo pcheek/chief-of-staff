@@ -212,7 +212,12 @@ cadence check). Its report can be long: lead with counts per agent.
      writing, check that the weekday in `when` matches the `dates` entry (Fri Jan 8 must be
      a Friday that year). A wrong year once showed a January card as overdue and urgent.
    - **No claimed approvals.** Never write that Paul approved, agreed or decided something
-     unless a decision record shows it; cite it (`G<n>`, the item id) or say "proposed".
+     unless a decision record shows it; cite it in the same sentence (`G<n>`, an answered
+     `Q<n>`, the item id) or say "proposed". An open question is not an approval.
+   - **`dates` matches `when`.** Every day `when` names is in `dates`, both ends of a range
+     included. A date that isn't the event's (when a reply came in) goes in `why`, not `when`.
+     The guard refuses a card that breaks either rule and says what to fix: correct the card and
+     write it once more.
    - **One date per item.** An item's `dates` hold one day, unless every day is the same
      event (a trip, a multi-day conference). Unrelated decisions on different days are
      separate items, never one item with parts, and so are unrelated decisions on one day
@@ -258,7 +263,8 @@ cadence check). Its report can be long: lead with counts per agent.
      `data`). Then run `G pick-cards --json --items <file> --first <IDs>` and write a card for
      each question in `cards`, no others. `--first` is only the questions this run's items
      wait on, soonest date first. The script reads from the items which questions already
-     have a card of their own, and puts the ones held in bundles next. The cap is 15 new
+     have a card of their own, and puts the ones held in bundles next, open bundles before
+     closed ones that left a question unanswered. The cap is 15 new
      cards a run and 25 open at once. The rest (`waiting`) stay in `questions.md` with their
      defaults in force, and later runs card them as room opens.
    - **One question per question item.** Each picked question gets
