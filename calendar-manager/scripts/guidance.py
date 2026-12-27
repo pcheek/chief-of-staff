@@ -51,6 +51,7 @@ except ImportError:  # pragma: no cover (Windows)
     fcntl = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import card_check  # noqa: E402
 import cm_paths  # noqa: E402
 
 SCRIPT = os.path.realpath(os.path.abspath(__file__))
@@ -322,6 +323,14 @@ def cmd_init(args, data):
 
 
 def cmd_ask(args, data):
+    days = card_check.asked_days(args.question)
+    already = any(q["status"] == "open" and norm(q["question"]) == norm(args.question)
+                  for q in data["questions"])
+    if len(days) > 1 and not args.one_answer and not already:
+        sys.exit("not asked: this asks about separate days (%s). Paul may answer each one "
+                 "differently, so ask one question per day or event, each with its own default. "
+                 "Only when a single answer settles all of them, send it again with --one-answer."
+                 % ", ".join(days))
     q, new = add_question(data, args.agent, args.question, args.default or "",
                           args.context or "", args.event or "")
     save(data)
@@ -829,6 +838,8 @@ def main():
     p = sub.add_parser("ask")
     p.add_argument("--agent", required=True)
     p.add_argument("--question", required=True)
+    p.add_argument("--one-answer", action="store_true",
+                   help="one answer settles every day the question names")
     p.add_argument("--default")
     p.add_argument("--context")
     p.add_argument("--event")

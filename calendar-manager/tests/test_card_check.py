@@ -37,6 +37,20 @@ class DatesTest(unittest.TestCase):
         self.assertEqual(len(self.check("Jan 8", "Jan 8")), 1)
 
 
+class AskedDaysTest(unittest.TestCase):
+    def test_separate_days_in_the_asking_sentence(self):
+        for text in ("When do you leave for the flights on Mon Mar 1 and Tue Mar 9, and from where?",
+                     "Are the talk (Mar 1, 9:00am) and the lunch (Mar 9, noon) in person?"):
+            self.assertEqual(cc.asked_days(text), ["Mar 1", "Mar 9"], text)
+
+    def test_one_day_a_range_or_background_is_fine(self):
+        for text in ("When do you leave for the Mar 1 flight?",
+                     "Where are you Mar 1 to 4?", "Where are you Mar 1 to Mar 4?",
+                     "Is the Mar 1 dinner on? It moved from Mar 1 at noon.",
+                     "The invite came Feb 20 for Mar 9. Is it in person?", "", None):
+            self.assertEqual(cc.asked_days(text), [], text)
+
+
 class ClaimsTest(unittest.TestCase):
     def check(self, text, key="why"):
         return cc.claim_problems({key: text}, MEMORY)
@@ -82,11 +96,17 @@ class OneThingTest(unittest.TestCase):
 
     def test_never_a_meet_link_chore(self):
         for text in ("Remove the Meet link from Travel: Lisbon", "Turn off auto-Meet in settings",
-                     "Start it Monday and remove the auto-added Google Meet link."):
+                     "Start it Monday and remove the auto-added Google Meet link.",
+                     "Take the Meet link off Travel: Lisbon", "Turn off Google Meet for Riley",
+                     "Remove Google Meet from the event"):
             self.assertEqual(len(self.check(proposal=text)), 1, text)
             self.assertEqual(len(self.check(title=text)), 1, text)
         for ok in ("Take the meeting off Monday", "Join by the Google Meet link",
-                   "Move it. The Meet link stays."):
+                   "Move it. The Meet link stays.",
+                   "Take the Google Meet call from the car", "Clear 3pm for the Google Meet with Dana",
+                   "Drop the Google Meet at 3pm and keep the board call",
+                   "Turn the 2pm into a Google Meet", "Clearly the Google Meet link works",
+                   "Take the call on the Google Meet link", "Drop the 2pm, join by the Meet link"):
             self.assertEqual(self.check(proposal=ok), [], ok)
 
     def test_finished_work_and_status_writes_pass(self):

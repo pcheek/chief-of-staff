@@ -29,8 +29,16 @@ CLAIM = re.compile(
     % (WHO, VERB, VERB, WHO), re.I)
 QUESTION = re.compile(r"\bQ\d+\b(?!\s+20\d\d)", re.I)  # "Q4 2026" is a quarter
 ASIDE = re.compile(r"(?:^|[.;!?]\s+)(?:also,\s+)?separately,", re.I)
-MEET = re.compile(r"\b(?:remov|delet|tak|strip|turn|clear|drop)\w*\b[^.;!?]{0,60}\b(?:"
-                  r"google[ -]meet|meet[ -](?:video[ -])?link|auto-?meet)", re.I)
+# Taking the link off, not the call itself: "Take the Google Meet call from the car" is fine.
+MEET_LINK = r"(?:(?:google[ -])?meet[ -](?:video[ -])?(?:link|conferenc\w*)|auto-?meet)"
+MEET = re.compile(
+    r"\b(?:remov(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|strip(?:s|ped|ping)?|clear(?:s|ed|ing)?"
+    r"|drop(?:s|ped|ping)?)\b[^,.;!?]{0,60}\b%(link)s"
+    r"|\b(?:remov(?:e|es|ed|ing)|delet(?:e|es|ed|ing)|strip(?:s|ped|ping)?|tak(?:e|es|ing))\b"
+    r"[^,.;!?]{0,60}\bgoogle[ -]meet\s+(?:off\b|(?:from|on)\s+(?:the|this|that|its?|travel:))"
+    r"|\btak(?:e|es|ing)\b[^,.;!?]{0,60}\b%(link)s\s+(?:off|out)\b"
+    r"|\bturn(?:s|ed|ing)?\s+off\b[^,.;!?]{0,60}\b(?:google[ -]meet|%(link)s)"
+    % {"link": MEET_LINK}, re.I)
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
 
 
@@ -58,6 +66,25 @@ def date_problems(item):
                 problems.append("`when` says %s but %s is a %s (wrong year or weekday)" % (
                     m[0].strip(), same[0], same[0].strftime("%A")))
     return list(dict.fromkeys(problems))
+
+
+def asked_days(question):
+    """The separate days one asking sentence names, when there are two or more. A range
+    ("Jan 4 to 7", "Jan 4 to Jan 7") is one stretch, and background sentences don't count."""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", question or ""):
+        if not sentence.rstrip(" )\"'").endswith("?"):
+            continue
+        found, end = [], None
+        for m in DAY.finditer(sentence):
+            joined = end is not None and re.fullmatch(
+                r"\s*(?:-|\u2013|to|through)\s*", sentence[end:m.start()], re.I)
+            end = m.end()
+            name = "%s %s" % (m["mon"].title(), int(m["day"]))
+            if not joined and name not in found:
+                found.append(name)
+        if len(found) > 1:
+            return found
+    return []
 
 
 def card_texts(item):
