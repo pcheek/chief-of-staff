@@ -109,6 +109,26 @@ class OneThingTest(unittest.TestCase):
                    "Take the call on the Google Meet link", "Drop the 2pm, join by the Meet link"):
             self.assertEqual(self.check(proposal=ok), [], ok)
 
+    def test_a_delete_list_is_what_the_card_shows(self):
+        night = {"eventId": "abc123_20270104T220000Z", "title": cc.AWAY_TITLE,
+                 "start": "2027-01-04T17:00:00-05:00"}
+        card = {"kind": "calendar", "title": "Delete one night?", "when": "Mon Jan 4 2027",
+                "dates": ["2027-01-04"], "delete": [night]}
+
+        def found(**over):
+            return cc.problems(dict(card, **over), MEMORY)
+        self.assertEqual(found(), [])
+        self.assertEqual(found(delete=[]), [])
+        hidden = dict(night, eventId="abc123_20270105T220000Z", start="2027-01-05T17:00:00-05:00")
+        for over in ({"kind": "you"}, {"when": None}, {"delete": [night, hidden]},
+                     {"delete": night["eventId"]},
+                     {"delete": [dict(night, title="Board dinner")]},
+                     {"delete": [dict(night, eventId="abc123")]},
+                     {"delete": [], "options": [{"id": "a", "delete": [hidden]}]},
+                     {"delete": [], "parts": [{"id": "a", "options": [
+                         {"id": "b", "delete": [hidden]}]}]}):
+            self.assertTrue(found(**over), over)
+
     def test_finished_work_and_status_writes_pass(self):
         self.assertEqual(self.check(status="applied", title="Q1/Q2: closed"), [])
         self.assertEqual(cc.problems({"status": "applied", "applied": {"result": "Split"}}, MEMORY), [])

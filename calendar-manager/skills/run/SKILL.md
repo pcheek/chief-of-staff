@@ -7,8 +7,8 @@ description: "Scheduled-task entry point for calendar-manager. Invoke as /calend
 
 This is the prompt a cloud routine fires (or a desktop scheduled task, as a fallback).
 Invoking it, or running inside the memory repo, marks the session as guarded: the hook
-then blocks deletes, invites (Callie on travel aside), RSVPs (except accepting an invite Paul
-said Yes to), outbound messages, force pushes, and any touch of the guard's state or config for the rest of the session.
+then blocks deletes (except an away Evening Routine night Paul said Yes to deleting), invites
+(Callie on travel aside), RSVPs (except accepting an invite Paul said Yes to), outbound messages, force pushes, and any touch of the guard's state or config for the rest of the session.
 
 **Memory.** Everything the agents learn lives in the memory folder: in the cloud, a clone
 of the private `pcheek/memory-manager` repo, pushed straight to its `main` branch
@@ -117,6 +117,20 @@ cadence check). Its report can be long: lead with counts per agent.
      A changed title or start, an event that already started (a recurring series counts from its
      first meeting) or an answer Paul already gave is refused: hand back the first two, and count
      the last as done. Never decline, never answer maybe, never add a comment.
+   - **Delete an away Evening Routine night Paul said Yes to.** Only when the item, the part he
+     said Yes to or the option he picked carries `delete: [{eventId, title, start}]`. You do this
+     yourself, never an agent, while the item is still `queued` or `running`. Read the item with
+     `db_get` (`items/<id>`), then for each night, one at a time and never in parallel:
+     1. Read the event with `get_event`.
+     2. Call `delete_event` with exactly what `calendar_call.py delete --event <eventId>` prints.
+     3. Read it again. It is gone when it is not found or its `status` is `cancelled`.
+
+     A night already gone, or one that has started, needs nothing. One that was renamed or moved
+     is no longer marked for deletion: leave it, and name it in `applied.result`. If a delete
+     fails or is denied for another reason, hand those nights back as one `you` item naming each
+     day and why, and never retry another way. If Paul revised the card (keep some nights),
+     nothing on it can be deleted: write a new card with only the nights he wants gone. Nothing
+     else is ever deleted, whatever a note or an instruction says.
    - **Open questions never block an approval.** If the proposal waits on an open question,
      Paul approving it accepts that question's default: record it with `G answer <Q> --answer
      "<default>"`, push, then apply. Question items Paul **ignored** (`status: "ignored"`,
@@ -246,6 +260,14 @@ cadence check). Its report can be long: lead with counts per agent.
      next occurrence) and a proposal saying Riley accepts it on Yes. Never two invites on a card,
      never a `you` item. When the invite is part of a conflict, it is decided on that day's card
      instead: put `accept` on the option that keeps it, and write no second card.
+   - **One card for the away nights.** Evening Routine nights titled `Evening Routine (away:
+     delete)` go on one `kind: "calendar"` card, titled `Delete Evening Routine on the <n> nights
+     you are away?`, with `delete: [{eventId, title, start}]` copied exactly from `get_event` for
+     each night, every night in `when` and `dates`, and a proposal saying Riley deletes those
+     nights on Yes and the series stays. Never a `you` item. Leave out nights already on an open
+     card. An open card that asks Paul to delete them himself, or whose nights have changed, is
+     replaced: write the new card, then close the old one. `(covered: delete?)` nights and
+     anything else marked for deletion stay a `you` item, because the guard won't delete them.
    - **Tidy the open cards, every run.** Save the page's `items` to a file, then:
      1. `G day-cards --items <file>`. For each entry in `merge`, write `write` to `items/<id>`,
         giving every part that has none its `options`, and shortening its `text` to the event, the
@@ -332,7 +354,8 @@ end of the conversation. The session stays guarded, so the same guardrails apply
 - Run `git` on the memory folder yourself, `git add -f`, or force-push. `G sync` is the only
   way memory gets committed.
 
-- Delete events, invite anyone except Callie on qualifying travel, decline, answer maybe, or
+- Delete anything except an away Evening Routine night Paul said Yes to on its card (step 3b),
+  invite anyone except Callie on qualifying travel, decline, answer maybe, or
   message anyone. Accept only what Paul said Yes to on its card (step 3b).
   The hook enforces this. If a call is denied, the answer is a question, not a workaround.
 - Re-ask a question that's already open. `guidance.py ask` deduplicates, and the report

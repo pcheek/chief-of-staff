@@ -17,6 +17,7 @@ before it is sent.
         --end "2026-10-13 07:00" --summary "OOO: Singapore night (8pm to 7am local)" --ooo
     calendar_call.py times  --zone America/New_York --start "2026-10-05 08:30" --end "2026-10-05 09:00"
     calendar_call.py accept --event <eventId>       (respond_to_event, after Paul's Yes)
+    calendar_call.py delete --event <eventId>       (delete_event, after Paul's Yes)
     calendar_call.py check  '<the JSON you are about to send>'      (or: check --file x.json)
 
 `create` and `times` print JSON; paste it into the tool call unchanged (add eventId for an
@@ -151,6 +152,12 @@ def cmd_accept(args, cfg):
                       "responseStatus": "accepted", "notificationLevel": "EXTERNAL_ONLY"}))
 
 
+def cmd_delete(args, cfg):
+    """One night the guard lets go after Paul's Yes. Silent: the event has no guests."""
+    print(json.dumps({"calendarId": calendar_id(cfg), "eventId": args.event,
+                      "notificationLevel": "NONE"}))
+
+
 def check_input(body, cfg, full_call=True):
     """The guard's time rules, plus calendarId routing on a full call. Returns problems."""
     problems = []
@@ -231,15 +238,17 @@ def main(argv=None):
                            help="a Google working-location entry for LABEL (Home, MIT, a city)")
             p.add_argument("--ooo", action="store_true",
                            help="a Google out-of-office entry (never declines)")
-    p = sub.add_parser("accept")
-    p.add_argument("--event", required=True)
+    for name in ("accept", "delete"):
+        p = sub.add_parser(name)
+        p.add_argument("--event", required=True)
     p = sub.add_parser("check")
     p.add_argument("json", nargs="?")
     p.add_argument("--file")
     args = ap.parse_args(argv)
     cfg = config()
     try:
-        {"create": cmd_create, "times": cmd_times, "accept": cmd_accept, "check": cmd_check}[args.cmd](args, cfg)
+        {"create": cmd_create, "times": cmd_times, "accept": cmd_accept,
+         "delete": cmd_delete, "check": cmd_check}[args.cmd](args, cfg)
     except Refused as e:
         print("refused: %s" % e, file=sys.stderr)
         return 2

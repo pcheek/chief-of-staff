@@ -250,6 +250,97 @@ class GuardTest(unittest.TestCase):
         self.read_card(self.YES)
         self.assertEqual(self.accept(), "deny")
 
+    # ---- deleting an away Evening Routine night Paul said Yes to
+
+    AWAY = {"id": "rout1_20261008T210000Z", "recurringEventId": "rout1",
+            "summary": "Evening Routine (away: delete)",
+            "start": {"dateTime": "2026-10-08T17:00:00-04:00"},
+            "end": {"dateTime": "2026-10-08T19:30:00-04:00"}}
+    NIGHT = {"eventId": AWAY["id"], "title": AWAY["summary"], "start": "2026-10-08T17:00:00-04:00"}
+    GO = {"kind": "calendar", "status": "queued", "delete": [NIGHT], "choice": {"action": "do"}}
+
+    def delete(self, tool=CAL + "delete_event", **over):
+        return self.pre(tool, dict({"eventId": self.AWAY["id"], "calendarId": "primary",
+                                    "notificationLevel": "NONE"}, **over))
+
+    def ready_delete(self, item=None, night=None):
+        self.guard_session()
+        self.see_event(night or self.AWAY)
+        self.read_card(item or self.GO)
+
+    def test_delete_allowed_after_pauls_yes(self):
+        self.ready_delete()
+        self.assertEqual(self.delete(), "allow")
+        self.assertEqual(self.delete(eventId="rout1"), "deny")
+        self.assertEqual(self.delete(eventId="rout1_20261009T210000Z"), "deny")
+        for over in ({"notificationLevel": "ALL"}, {"notificationLevel": None},
+                     {"calendarId": "someone-else"}, {"sendUpdates": "all"}):
+            self.assertEqual(self.delete(**over), "deny", over)
+
+    def test_delete_needs_the_yes_and_the_read(self):
+        self.guard_session()
+        self.see_event(self.AWAY)
+        self.assertEqual(self.delete(), "deny")
+        self.read_card(self.GO, slug="11111111-2222-3333-4444-555555555555")
+        self.assertEqual(self.delete(), "deny")
+        self.sid = "sess-2"
+        self.guard_session()
+        self.read_card(self.GO)
+        self.assertEqual(self.delete(), "deny")
+
+    def test_delete_only_on_a_real_yes_to_deleting(self):
+        for item in (dict(self.GO, choice=None, status="open"),
+                     dict(self.GO, choice={"action": "ignore"}, status="ignored"),
+                     dict(self.GO, choice={"action": "revise", "note": "keep Oct 8"}),
+                     dict(self.GO, status="applied"), dict(self.GO, kind="you"),
+                     dict(self.GO, delete=None, accept=self.NIGHT)):
+            self.ready_delete(item)
+            self.assertEqual(self.delete(), "deny", item)
+
+    def test_delete_follows_the_part_he_picked(self):
+        def card(action):
+            return {"kind": "calendar", "status": "queued",
+                    "parts": [{"id": "a", "text": "Oct 8", "delete": [self.NIGHT]}, {"id": "b"}],
+                    "choice": {"action": "parts", "parts": [{"id": "a", "action": action},
+                                                            {"id": "b", "action": "do"}]}}
+        self.ready_delete(card("skip"))
+        self.assertEqual(self.delete(), "deny")
+        self.read_card(card("do"))
+        self.assertEqual(self.delete(), "allow")
+
+    def test_delete_refuses_every_other_event(self):
+        for over in ({"summary": "Evening Routine"},
+                     {"summary": "Evening Routine (covered: delete?)"},
+                     {"summary": "Board dinner (away: delete)"},
+                     {"attendees": self.INVITE["attendees"]},
+                     {"recurringEventId": ""}, {"recurringEventId": None},
+                     {"start": {"dateTime": "2026-10-08T18:00:00-04:00"}},
+                     {"start": {"dateTime": "2026-09-30T17:00:00-04:00"}}):
+            self.ready_delete(night=dict(self.AWAY, **over))
+            self.assertEqual(self.delete(), "deny", over)
+        series = dict(self.AWAY, id="rout1", recurringEventId="")
+        self.ready_delete(dict(self.GO, delete=[dict(self.NIGHT, eventId="rout1")]), series)
+        self.assertEqual(self.delete(eventId="rout1"), "deny")
+
+    def test_a_card_whose_delete_list_was_edited_cannot_approve(self):
+        self.guard_session()
+        self.see_event(self.AWAY)
+        self.assertEqual(self.pre(self.DB + "db_write", {"slug": self.PAGE, "ops": [
+            {"op": "update", "path": "items/c1", "data": {
+                "kind": "calendar", "when": "Oct 8", "dates": ["2026-10-08"],
+                "delete": [self.NIGHT]}}]}), "allow")
+        self.read_card(self.GO)
+        self.assertEqual(self.delete(), "deny")
+
+    def test_delete_goes_through_rileys_connector(self):
+        self.riley_config()
+        cal = json.loads(self.env["CALENDAR_MANAGER_CONFIG_JSON"])["calendar_id"]
+        self.ready_delete()
+        self.assertEqual(self.delete(calendarId=cal), "deny")
+        riley = "mcp__org-connector-google_calendar__delete_event"
+        self.assertEqual(self.delete(riley, calendarId=cal), "allow")
+        self.assertEqual(self.delete(riley), "deny")
+
     def test_reads_allowed(self):
         self.guard_session()
         for action in ("list_events", "get_event", "search_events", "list_calendars",

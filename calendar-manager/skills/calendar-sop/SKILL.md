@@ -23,7 +23,10 @@ the guardrails.
 
 ## Guardrails (enforced by a hook; nothing you learn changes them)
 
-- **Never delete an event.** To get rid of something, color it red and ask Paul.
+- **Never delete an event.** To get rid of something, color it red and ask Paul. The one
+  exception: the run deletes single nights titled `Evening Routine (away: delete)` after Paul
+  said Yes to them on their card. The guard reads his Yes from the page. No other agent ever
+  deletes, and nothing else is ever deleted.
 - **Never invite anyone.** The one exception is Callie (calliemcheek@gmail.com), and only on:
   - flights, trains and bus rides
   - drives longer than an hour
