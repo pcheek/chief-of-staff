@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """What the guard checks on a card's text before it reaches Paul's page. Pure functions.
 
-Two mistakes kept reaching the page although the run skill forbids them, so code catches them:
+Four mistakes kept reaching the page although the run skill forbids them, so code catches them:
 a `dates` list that leaves out days the card's own `when` names (the page links and expires a
-card by `dates`), and a card saying Paul approved something with no decision behind it.
+card by `dates`), a card saying Paul approved something with no decision behind it, one card
+holding several unrelated things, and a card asking Paul to take a Meet link off an event.
 
 Stdlib only.
 """
@@ -26,6 +27,10 @@ CLAIM = re.compile(
     r"(?P<cond>\b(?:if|once|when|until|unless|whether)\s+)?"
     r"(?:\b%s(?:['\u2019]ve|\s+have|\s+has)?(?:\s+already)?\s+%s\b|\b%s\s+by\s+%s\b)"
     % (WHO, VERB, VERB, WHO), re.I)
+QUESTION = re.compile(r"\bQ\d+\b(?!\s+20\d\d)", re.I)  # "Q4 2026" is a quarter
+ASIDE = re.compile(r"(?:^|[.;!?]\s+)(?:also,\s+)?separately,", re.I)
+MEET = re.compile(r"\b(?:remov|delet|tak|strip|turn|clear|drop)\w*\b[^.;!?]{0,60}\b(?:"
+                  r"google[ -]meet|meet[ -](?:video[ -])?link|auto-?meet)", re.I)
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
 
 
@@ -86,12 +91,34 @@ def claim_problems(item, memory):
     return problems
 
 
+def bundle_problems(item):
+    """Signs that one card holds several things. Each needs a card of its own."""
+    problems = []
+    asked = {c.upper() for c in QUESTION.findall(str(item.get("title") or ""))}
+    if len(asked) > 1:
+        problems.append("the title names %s: one card per question" % ", ".join(sorted(asked)))
+    if item.get("kind") == "you" and len(item.get("parts") or []) > 1:
+        problems.append("a `you` card holds one to-do: write one card per part")
+    if any(ASIDE.search(text) for text in card_texts(item) if isinstance(text, str)):
+        problems.append("\"Separately\" starts a second subject: give it its own card or drop it")
+    return problems
+
+
+def chore_problems(item):
+    """Work Paul said never to hand him."""
+    if any(MEET.search(text) for text in card_texts(item) if isinstance(text, str)):
+        return ["never ask Paul to remove a Google Meet link: put it in the run report"]
+    return []
+
+
 def problems(item, memory):
     """Everything wrong with a card about to be written. A write that only updates a card's
     status or result carries none of these fields and always passes. Only a card Paul still has
-    to answer needs full `dates`; a record of finished work doesn't."""
+    to answer needs full `dates` and has to be about one thing; a record of finished work
+    doesn't."""
     found = claim_problems(item, memory)
-    if item.get("status", "open") == "open" and "when" in item and \
-            ("dates" in item or "title" in item):
-        found = date_problems(item) + found
+    if item.get("status", "open") == "open":
+        if "when" in item and ("dates" in item or "title" in item):
+            found = date_problems(item) + found
+        found += bundle_problems(item) + chore_problems(item)
     return found

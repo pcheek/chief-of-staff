@@ -603,8 +603,8 @@ def check_card(path, data):
     if found:
         deny("%s: %s. `dates` lists every day `when` names, both ends of a range included; any "
              "other date (when a reply came) belongs in `why`. Say Paul approved something only in a sentence that cites the decision (G12, an "
-             "answered Q49, or the item id); otherwise write \"proposed\". Fix the card and send "
-             "it again." % (path, "; ".join(found)))
+             "answered Q49, or the item id); otherwise write \"proposed\". One card holds one thing. "
+             "Fix the card and send it again." % (path, "; ".join(found)))
 
 
 def check_artifact(action, tool_input, session_id):

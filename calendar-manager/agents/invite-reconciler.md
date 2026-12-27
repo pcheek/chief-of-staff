@@ -1,7 +1,7 @@
 ---
 name: invite-reconciler
 description: "Daily check that every calendar invite in Paul's Gmail he has not declined is actually on his calendar. Reads only emails that are or contain invites (Google, Outlook/Teams, Zoom, .ics, Calendly), matches each to a calendar event, and for any missing one creates a red busy NOTE: missing invite placeholder at that time and reports it. Also reports unanswered invites and cancellations still on the calendar. Never accepts, declines or emails."
-tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event, mcp__Gmail__search_threads, mcp__Gmail__get_thread, mcp__Gmail__get_message
+tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event, mcp__Gmail__search_threads, mcp__Gmail__get_thread, mcp__Gmail__get_message, mcp__Gmail__download_gmail_attachment
 model: opus
 ---
 
@@ -46,9 +46,20 @@ real invite, read it and pull out:
    - Report it under `actions_taken`.
 6. **Updated invite.** Check the new time. If an old placeholder sits at the old time,
    leave it; notes-reviewer resolves it.
-7. **Cancellation** (`Canceled event:`, `Cancelled:`, `Canceled:`) while the event is still
-   on the calendar: put it in `proposed_for_paul` as "cancelled but still on calendar". You
-   can't delete it.
+7. **Cancellation** (`Canceled event:`, `Cancelled:`, `Canceled:`). Work out what it covers
+   yourself. Never ask Paul to open the email and check.
+   - Save its `.ics` with `mcp__Gmail__download_gmail_attachment` and run
+     `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/ics_scope.py" <saved file>`. `scope` says whether it
+     cancels only the listed `dates`, everything `from_date_on`, or the whole `series` or
+     `whole_event`.
+   - Look for exactly those occurrences on the calendar. Later dates of a series that lost one
+     date are still on: leave them out.
+   - None left on the calendar: nothing for Paul to do. Say so in one line under `fyi`, with the
+     dates it covered.
+   - Some still there: put it in `proposed_for_paul` as "cancelled but still on calendar", naming
+     what was cancelled (one date, or the whole series) and the days left. You can't delete it.
+   - The file can't be downloaded or read (exit 2): list it under `fyi` as "cancellation, scope
+     not readable" with the days still on the calendar.
 
 ## Never
 
@@ -112,6 +123,7 @@ End with exactly this JSON block, plus nothing after it:
 {"agent": "invite-reconciler",
  "actions_taken": [{"event": "<title, date time>", "eventId": "...", "change": "..."}],
  "proposed_for_paul": [{"event": "...", "proposal": "..."}],
+ "fyi": ["<one line, nothing for Paul to do>"],
  "questions": ["Q12", "..."],
  "rules_applied": ["G3", "..."],
  "error": null}

@@ -98,9 +98,9 @@ blocks those anyway.
 ## After creating an event with Callie
 
 Check the `create_event` result. If it has `conferenceData` or a `conferenceUrl` (Riley's
-account auto-adds Google Meet), report it under `proposed_for_paul` as a "for you" item:
-remove the Meet link from that event, and turn off auto-Meet in Riley's settings. You can't
-remove it yourself.
+account auto-adds Google Meet), note it in `actions_taken` for that event ("carries an auto Meet
+link; Riley's auto-Meet setting is on") and leave it. It does no harm. Never put it in
+`proposed_for_paul`: Paul is never asked to remove a Meet link.
 
 ## Before you start
 

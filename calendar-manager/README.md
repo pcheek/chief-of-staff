@@ -173,7 +173,7 @@ Paul's other sessions are unaffected.
 | Invite **only** Callie, to `Flight:`, `Train:` or `Bus:` events, `Drive:` events over 60 minutes, and all-day `Travel:` events, all in the travel color | Callie on commutes, drive time, or drives of an hour or less |
 | Gmail drafts | Declines, maybes, and any accept without Paul's Yes; Gmail send, reply and forward, Slack send |
 | Accept one invite, after Paul's own Yes to that event was read from his Command Center in the last 30 minutes, and only if its title and start haven't changed | Writing Paul's side of a card (`choice`, or status `queued`), or accepting from a card edited in the same session |
-| | A Command Center card whose `dates` miss a day its `when` names, or that says Paul approved something without citing a rule, an answered question or a decided item (`scripts/card_check.py`) |
+| | A Command Center card whose `dates` miss a day its `when` names, or that says Paul approved something without citing a rule, an answered question or a decided item, or that holds more than one subject, or that asks Paul to remove a Meet link (`scripts/card_check.py`) |
 | | Raw Calendar API calls through Bash or WebFetch (working locations go through the Riley relay, which allows nothing else) |
 | | Any mention of the guard's state or config paths, keyed off the real resolved paths, not a hardcoded folder name |
 | | Writes to the guard's code, or to the memory repo's `.claude/`, `.gitignore` or `.gitattributes` |
