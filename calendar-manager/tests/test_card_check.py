@@ -37,6 +37,20 @@ class DatesTest(unittest.TestCase):
         self.assertEqual(len(self.check("Jan 8", "Jan 8")), 1)
 
 
+class AskedDaysTest(unittest.TestCase):
+    def test_separate_days_in_the_asking_sentence(self):
+        for text in ("When do you leave for the flights on Mon Mar 1 and Tue Mar 9, and from where?",
+                     "Are the talk (Mar 1, 9:00am) and the lunch (Mar 9, noon) in person?"):
+            self.assertEqual(cc.asked_days(text), ["Mar 1", "Mar 9"], text)
+
+    def test_one_day_a_range_or_background_is_fine(self):
+        for text in ("When do you leave for the Mar 1 flight?",
+                     "Where are you Mar 1 to 4?", "Where are you Mar 1 to Mar 4?",
+                     "Is the Mar 1 dinner on? It moved from Mar 1 at noon.",
+                     "The invite came Feb 20 for Mar 9. Is it in person?", "", None):
+            self.assertEqual(cc.asked_days(text), [], text)
+
+
 class ClaimsTest(unittest.TestCase):
     def check(self, text, key="why"):
         return cc.claim_problems({key: text}, MEMORY)

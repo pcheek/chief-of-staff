@@ -60,6 +60,25 @@ def date_problems(item):
     return list(dict.fromkeys(problems))
 
 
+def asked_days(question):
+    """The separate days one asking sentence names, when there are two or more. A range
+    ("Jan 4 to 7", "Jan 4 to Jan 7") is one stretch, and background sentences don't count."""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", question or ""):
+        if not sentence.rstrip(" )\"'").endswith("?"):
+            continue
+        found, end = [], None
+        for m in DAY.finditer(sentence):
+            joined = end is not None and re.fullmatch(
+                r"\s*(?:-|\u2013|to|through)\s*", sentence[end:m.start()], re.I)
+            end = m.end()
+            name = "%s %s" % (m["mon"].title(), int(m["day"]))
+            if not joined and name not in found:
+                found.append(name)
+        if len(found) > 1:
+            return found
+    return []
+
+
 def card_texts(item):
     for key in ("title", "proposal", "why"):
         yield item.get(key)

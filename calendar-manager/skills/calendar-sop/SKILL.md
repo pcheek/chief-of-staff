@@ -70,6 +70,13 @@ To ask, run:
 Make each question answerable in one line, with your recommended default. Don't guess on
 anything with stakes.
 
+**One decision per question.** Two flights, two meetings or two days that Paul could answer
+differently are two questions, each with its own default, even when they belong to one trip.
+`ask` refuses a question that asks about separate days. Pass `--one-answer` only when a single
+answer settles all of them (a color or a standing rule), never to save a question. First work
+out what you can (which airport serves the city, what the invite already says) and put it in the
+default, so he confirms it instead of looking it up.
+
 ## Time zones (strict)
 
 Paul lives in Boston (America/New_York) and is often somewhere else. For every day, know
