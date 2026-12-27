@@ -50,6 +50,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import card_check  # noqa: E402
 import cm_paths  # noqa: E402
 
 SCRIPT_DIR = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
@@ -393,6 +394,10 @@ def check_event_type(tool_input):
         return
     if guest_emails(tool_input.get("attendees")) or guest_emails(tool_input.get("attendeeEmails")):
         deny("working-location and out-of-office entries never have guests, Callie included.")
+    if kind == "WORKING_LOCATION" and (tool_input.get("availability")
+                                       or tool_input.get("visibility")):
+        deny("the connector refuses a working location with availability or visibility: send it "
+             "without them (Google makes it free and public by itself).")
     if kind == "WORKING_LOCATION" and not tool_input.get("workingLocationProperties"):
         deny("a working-location entry needs workingLocationProperties (build it with "
              "calendar_call.py create --working-location <label>).")
@@ -584,6 +589,24 @@ def nested(obj):
             yield from nested(v)
 
 
+def raw_items(tool_input):
+    """(path, data) for each whole item an ArtifactData call writes, whatever its shape."""
+    for d in nested(tool_input):
+        path = d.get("path") or d.get("doc") or ""
+        if isinstance(d.get("data"), dict) and is_item_path(path):
+            yield path, d["data"]
+
+
+def check_card(path, data):
+    """Refuse a card whose dates or claimed approvals don't hold up (card_check.py)."""
+    found = card_check.problems(data, load_json(os.path.join(HOME, "guidance.json"), {}))
+    if found:
+        deny("%s: %s. `dates` lists every day `when` names, both ends of a range included; any "
+             "other date (when a reply came) belongs in `why`. Say Paul approved something only in a sentence that cites the decision (G12, an "
+             "answered Q49, or the item id); otherwise write \"proposed\". Fix the card and send "
+             "it again." % (path, "; ".join(found)))
+
+
 def check_artifact(action, tool_input, session_id):
     """Agents never write Paul's side of a card, or they could approve their own accept."""
     why = ("only Paul decides a card: never write `choice` or status \"queued\" on an item. "
@@ -592,6 +615,8 @@ def check_artifact(action, tool_input, session_id):
         if re.search(r'"items(/|")', json.dumps(tool_input)) and \
                 any(forged(d) for d in nested(tool_input)):
             deny(why)
+        for path, data in raw_items(tool_input):
+            check_card(path, data)
         return
     edited = []
     for path, data in item_writes(action, tool_input):
@@ -599,6 +624,7 @@ def check_artifact(action, tool_input, session_id):
             deny("could not read what this writes to %s." % path)
         if forged(data):
             deny(why)
+        check_card(path, data)
         if {"accept", "parts", "options"} & set(data):
             edited.append(path.strip("/"))
     if edited:  # a card changed in this session can't approve an accept in it

@@ -110,8 +110,9 @@ def special(args):
         props = {"type": "HOME_OFFICE"}
     else:
         props = {"type": "CUSTOM_LOCATION", "customLocationLabel": label}
-    return {"eventType": "WORKING_LOCATION", "workingLocationProperties": props,
-            "availability": "AVAILABILITY_FREE", "visibility": "public"}
+    # No availability or visibility: the connector refuses a working location carrying either,
+    # and Google makes these entries free and public by itself.
+    return {"eventType": "WORKING_LOCATION", "workingLocationProperties": props}
 
 
 def cmd_create(args, cfg):

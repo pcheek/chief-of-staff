@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""What the guard checks on a card's text before it reaches Paul's page. Pure functions.
+
+Two mistakes kept reaching the page although the run skill forbids them, so code catches them:
+a `dates` list that leaves out days the card's own `when` names (the page links and expires a
+card by `dates`), and a card saying Paul approved something with no decision behind it.
+
+Stdlib only.
+"""
+import datetime as dt
+import re
+
+MONTHS = {m: n for n, m in enumerate(
+    "jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+DAYS = "mon tue wed thu fri sat sun".split()
+DAY = re.compile(
+    r"(?:\b(?P<wd>mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?"
+    r"\b(?P<mon>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)"
+    r"(?:uary|ruary|ch|il|e|y|ust|t(?:ember)?|ober|ember)?\.?\s+"
+    r"(?P<day>\d{1,2})(?![\d:])"
+    r"(?:\s*(?:-|\u2013|to|through)\s*(?P<end>\d{1,2})(?![\d:]|\s*[ap]\.?m))?"
+    r"(?:,?\s+(?P<year>20\d\d))?", re.I)
+WHO = r"(?:you|paul)"
+VERB = r"(?:approved|decided|okayed|signed off on|said yes to)"
+CLAIM = re.compile(
+    r"(?P<cond>\b(?:if|once|when|until|unless|whether)\s+)?"
+    r"(?:\b%s(?:['\u2019]ve|\s+have|\s+has)?(?:\s+already)?\s+%s\b|\b%s\s+by\s+%s\b)"
+    % (WHO, VERB, VERB, WHO), re.I)
+ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
+
+
+def date_problems(item):
+    """Days named in `when` that `dates` leaves out, and weekdays that don't match."""
+    dates = []
+    for d in item.get("dates") or []:
+        try:
+            dates.append(dt.date.fromisoformat(str(d)))
+        except ValueError:
+            return ["`dates` entry %r is not YYYY-MM-DD" % (d,)]
+    problems = []
+    for m in DAY.finditer(str(item.get("when") or "")):
+        month = MONTHS[m["mon"].lower()]
+        for n, day in enumerate((m["day"], m["end"])):
+            if not day:
+                continue
+            same = [d for d in dates if (d.month, d.day) == (month, int(day))
+                    and (not m["year"] or d.year == int(m["year"]))]
+            if not same:
+                problems.append("`when` names %s %s%s but `dates` has no such day" % (
+                    m["mon"].title(), day, " " + m["year"] if m["year"] else ""))
+            elif n == 0 and m["wd"] and \
+                    all(DAYS[d.weekday()] != m["wd"].lower() for d in same):
+                problems.append("`when` says %s but %s is a %s (wrong year or weekday)" % (
+                    m[0].strip(), same[0], same[0].strftime("%A")))
+    return list(dict.fromkeys(problems))
+
+
+def card_texts(item):
+    for key in ("title", "proposal", "why"):
+        yield item.get(key)
+    for key in ("parts", "options"):
+        for part in item.get(key) or []:
+            if isinstance(part, dict):
+                yield part.get("text")
+                yield from (o.get("text") for o in part.get("options") or []
+                            if isinstance(o, dict))
+
+
+def claim_problems(item, memory):
+    """Sentences saying Paul approved something that cite no decision: a rule (G12), a question
+    he answered (Q49) or the item he decided. An open question is not a decision."""
+    rules = {str(r.get("id")).upper() for r in memory.get("rules") or []}
+    answered = {str(q.get("id")).upper() for q in memory.get("questions") or []
+                if q.get("status") == "answered"}
+    problems = []
+    for text in card_texts(item):
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n", text if isinstance(text, str) else ""):
+            if all(m["cond"] for m in CLAIM.finditer(sentence)):
+                continue
+            cited = {c.upper() for c in re.findall(r"\b[GQ]\d+\b", sentence)}
+            if cited & (rules | answered) or ITEM_ID.search(sentence):
+                continue
+            problems.append("%r cites no decision of Paul's%s" % (
+                sentence.strip()[:140],
+                " (%s: not answered)" % ", ".join(sorted(cited)) if cited else ""))
+    return problems
+
+
+def problems(item, memory):
+    """Everything wrong with a card about to be written. A write that only updates a card's
+    status or result carries none of these fields and always passes. Only a card Paul still has
+    to answer needs full `dates`; a record of finished work doesn't."""
+    found = claim_problems(item, memory)
+    if item.get("status", "open") == "open" and "when" in item and \
+            ("dates" in item or "title" in item):
+        found = date_problems(item) + found
+    return found
