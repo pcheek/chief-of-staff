@@ -5,11 +5,11 @@ Runs on UserPromptSubmit, PreToolUse and PostToolUse. It only enforces inside a
 calendar-manager run; every other Claude session passes straight through.
 
     UserPromptSubmit  a prompt that invokes /calendar-manager:* marks the session guarded
-    PreToolUse        in a guarded session: deny deletes, invites, RSVPs Paul didn't approve,
+    PreToolUse        in a guarded session: deny deletes, invites and RSVPs Paul didn't approve,
                       outbound messages, raw Calendar API calls and edits to the guard's own state
     PostToolUse       in a guarded session: remember events the agents created, events a read
-                      showed to be solo, and invites Paul said Yes to on his decisions page, so
-                      later solo-only edits and accepts can be verified
+                      showed to be solo, and what Paul said Yes to on his decisions page, so later
+                      solo-only edits, accepts and deletes can be verified
 
 What a guarded session may do to Google Calendar:
   * create events on Paul's own calendar with no guests and no Meet link
@@ -19,6 +19,8 @@ What a guarded session may do to Google Calendar:
   * invite exactly one person, Callie, to a qualifying travel event (see callie_ok)
   * accept (never decline, never tentative) one invite, after Paul's own Yes to that event on
     his decisions page was read in the last 30 minutes (see check_accept)
+  * delete one night of the Evening Routine marked "(away: delete)", after Paul's own Yes to
+    that night, read the same way (see check_delete). No other event is ever deleted
   * every timed start/end carries an explicit UTC offset, and any timeZone agrees with it
   * nothing in the past is ever created or edited, and an event must be read (get, list or
     search) in this session before it can be updated
@@ -94,13 +96,13 @@ DEFAULT_CONFIG = {
     "calendar_id": "",          # e.g. paul@cheek.org: every write must name it explicitly
     "writer_servers": [],       # e.g. ["org-connector-google_calendar"] (riley@cheek.org)
     "agent_identity": "",       # e.g. riley@cheek.org: events it created are agent-made
-    # Paul's Command Center: the only page whose saved decisions can approve an accept.
+    # Paul's Command Center: the only page whose saved decisions can approve an accept or a delete.
     "decisions_slug": "5b80717a-8299-43ce-a375-cd21617a595c",
 }
 
 # Calendar MCP actions a guarded session may call. Anything else on a calendar server
-# (delete_event, and whatever a future connector adds) is denied. respond_to_event has its
-# own check, check_accept().
+# (whatever a future connector adds) is denied. respond_to_event and delete_event have their
+# own checks, check_accept() and check_delete().
 CAL_READ = re.compile(r"^(list|get|search|suggest|query|find|freebusy|free_busy)")
 CAL_ALLOWED_WRITES = {"create_event", "update_event"}
 
@@ -544,6 +546,49 @@ def check_accept(tool_input, session_id, cfg):
                                        rec.get("start")))
 
 
+DELETE_KEYS = {"calendarId", "eventId", "notificationLevel"}
+
+
+def check_delete(tool_input, session_id, cfg):
+    """The one delete an agent may make: a single night of the Evening Routine that a run marked
+    "(away: delete)" and Paul said Yes to deleting.
+
+    The Yes is read from his page exactly as for an accept. The event must also be one night of
+    a series (never the series itself), with no guests, not started, and still carry the marker
+    and the start he saw."""
+    check_calendar_id(tool_input, cfg)
+    event_id = str(tool_input.get("eventId") or "")
+    if not event_id:
+        deny("delete_event without an eventId.")
+    if tool_input.get("notificationLevel") != "NONE":
+        deny("set notificationLevel to \"NONE\" on a delete so nobody is emailed.")
+    extra = {k for k, v in tool_input.items() if k not in DELETE_KEYS and v not in (None, "")}
+    if extra:
+        deny("a delete carries no %s." % ", ".join(sorted(extra)))
+    ok = load_json(approvals_path(session_id), {}).get("deletes", {}).get(event_id)
+    if not ok or time.time() - ok.get("seen_at", 0) > SOLO_TTL:
+        deny("no Yes from Paul to delete this event. Agents delete only Evening Routine nights "
+             "marked \"(away: delete)\" that he approved. Read the card with db_get (items/<id>) "
+             "on his decisions page right before; it needs his decision and a `delete` naming "
+             "this event.")
+    rec = seen_event(session_id, event_id)
+    if rec is None or "series" not in rec:
+        deny("read this event (get_event) in this session before deleting it.")
+    if not card_check.one_night(event_id) or not rec["series"] or rec["series"] == event_id:
+        deny("only one night of a series is ever deleted, never a series or a single event.")
+    if is_past(rec.get("start"), rec.get("allDay"), cfg):
+        deny("past events are never deleted (this one started %s)." % rec.get("start"))
+    if rec.get("solo") is not True:
+        deny("this event has guests; only Paul deletes those.")
+    if not card_check.away_marker(rec.get("summary")):
+        deny("this event is titled %r, not \"%s\"." % (rec.get("summary"), card_check.AWAY_TITLE))
+    if not same_start(rec.get("start"), ok.get("start")) or \
+            not card_check.away_marker(ok.get("title")):
+        deny("this event changed since Paul said Yes (he saw %r at %s; now %r at %s). Ask him "
+             "again on a new card." % (ok.get("title"), ok.get("start"), rec.get("summary"),
+                                       rec.get("start")))
+
+
 # ---------------------------------------------------------------- Paul's decisions page
 
 def artifact_action(tool):
@@ -608,7 +653,8 @@ def check_card(path, data):
 
 
 def check_artifact(action, tool_input, session_id):
-    """Agents never write Paul's side of a card, or they could approve their own accept."""
+    """Agents never write Paul's side of a card, or they could approve their own accept or
+    delete."""
     why = ("only Paul decides a card: never write `choice` or status \"queued\" on an item. "
            "Update just the fields you change (status, applied, run).")
     if action == "artifactdata":
@@ -625,9 +671,9 @@ def check_artifact(action, tool_input, session_id):
         if forged(data):
             deny(why)
         check_card(path, data)
-        if {"accept", "parts", "options"} & set(data):
+        if {"accept", "delete", "parts", "options"} & set(data):
             edited.append(path.strip("/"))
-    if edited:  # a card changed in this session can't approve an accept in it
+    if edited:  # a card changed in this session can't approve an accept or a delete in it
         path = approvals_path(session_id)
         saved = load_json(path, {})
         saved["edited"] = sorted(set(saved.get("edited", [])) | set(edited))
@@ -638,9 +684,9 @@ def approvals_path(session_id):
     return os.path.join(APPROVED_DIR, safe_id(session_id) + ".json")
 
 
-def approved_accepts(item):
-    """The `accept` targets Paul said Yes to on one decided item: the item's own, the picked
-    option's, or those of each part he said Yes to."""
+def approved(item, field):
+    """The `accept` or `delete` targets Paul said Yes to on one decided item: the item's own,
+    the picked option's, or those of each part he said Yes to. `delete` holds a list."""
     choice = item.get("choice")
     if item.get("status") not in ("queued", "running") or item.get("kind") != "calendar" \
             or not isinstance(choice, dict):
@@ -651,9 +697,9 @@ def approved_accepts(item):
             return None
         options = holder.get("options")
         if options:
-            return next((o.get("accept") for o in options if isinstance(o, dict)
+            return next((o.get(field) for o in options if isinstance(o, dict)
                          and o.get("id") and o.get("id") == picked.get("option")), None)
-        return holder.get("accept")
+        return holder.get(field)
 
     if choice.get("action") == "parts":
         parts = {p.get("id"): p for p in item.get("parts") or [] if isinstance(p, dict)}
@@ -661,7 +707,8 @@ def approved_accepts(item):
                  if isinstance(c, dict)]
     else:
         found = [target(item, choice)]
-    return [a for a in found if isinstance(a, dict) and a.get("eventId")]
+    flat = [t for f in found for t in (f if isinstance(f, list) else [f])]
+    return [t for t in flat if isinstance(t, dict) and t.get("eventId")]
 
 
 def texts(obj):
@@ -677,7 +724,8 @@ def texts(obj):
 
 
 def record_approvals(event, cfg):
-    """After db_get of one card on Paul's page: remember which invites his Yes covers."""
+    """After db_get of one card on Paul's page: remember which invites and deletes his Yes
+    covers."""
     asked = event.get("tool_input") or {}
     path = str(asked.get("path") or "").strip("/")
     if not is_item_path(path) or not cfg["decisions_slug"] \
@@ -699,13 +747,14 @@ def record_approvals(event, cfg):
     store = approvals_path(event.get("session_id"))
     saved = load_json(store, {})
     now = time.time()
-    events = {k: v for k, v in saved.get("events", {}).items()
-              if v.get("item") != path and now - v.get("seen_at", 0) <= SOLO_TTL}
-    if item is not None and path not in saved.get("edited", []):
-        for a in approved_accepts(item):
-            events[str(a["eventId"])] = {"item": path, "title": a.get("title"),
-                                         "start": a.get("start"), "seen_at": now}
-    saved["events"] = events
+    for key, field in (("events", "accept"), ("deletes", "delete")):
+        kept = {k: v for k, v in saved.get(key, {}).items()
+                if v.get("item") != path and now - v.get("seen_at", 0) <= SOLO_TTL}
+        if item is not None and path not in saved.get("edited", []):
+            for t in approved(item, field):
+                kept[str(t["eventId"])] = {"item": path, "title": t.get("title"),
+                                           "start": t.get("start"), "seen_at": now}
+        saved[key] = kept
     save_json(store, saved)
 
 
@@ -724,9 +773,12 @@ def check_pre(event, cfg):
             check_writer(low.split("__")[1], cfg)
             check_accept(tool_input, event.get("session_id"), cfg)
             return
+        if action == "delete_event":
+            check_writer(low.split("__")[1], cfg)
+            check_delete(tool_input, event.get("session_id"), cfg)
+            return
         if action not in CAL_ALLOWED_WRITES:
-            deny("%s is not allowed. Agents never delete events, decline, or change "
-                 "calendars." % action)
+            deny("%s is not allowed. Agents never decline or change calendars." % action)
         check_writer(low.split("__")[1], cfg)
         if action == "create_event":
             check_create(tool_input, cfg)
@@ -1035,6 +1087,7 @@ def record_post(event, cfg):
             rec["seen_at"] = now
             rec["solo"] = is_solo(ev, cfg)
             rec["my_status"] = my_status(ev, cfg)
+            rec["series"] = str(ev.get("recurringEventId") or "")
             creator = ev.get("creator") or {}
             rec["creator"] = str(creator.get("email", "")).lower() if isinstance(creator, dict) \
                 else ""

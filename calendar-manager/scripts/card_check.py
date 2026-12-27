@@ -5,6 +5,7 @@ Four mistakes kept reaching the page although the run skill forbids them, so cod
 a `dates` list that leaves out days the card's own `when` names (the page links and expires a
 card by `dates`), a card saying Paul approved something with no decision behind it, one card
 holding several unrelated things, and a card asking Paul to take a Meet link off an event.
+A card whose Yes deletes something is held to the same rules as the delete itself.
 
 Stdlib only.
 """
@@ -39,6 +40,8 @@ MEET = re.compile(
     r"|\btak(?:e|es|ing)\b[^,.;!?]{0,60}\b%(link)s\s+(?:off|out)\b"
     r"|\bturn(?:s|ed|ing)?\s+off\b[^,.;!?]{0,60}\b(?:google[ -]meet|%(link)s)"
     % {"link": MEET_LINK}, re.I)
+AWAY_TITLE = "Evening Routine (away: delete)"
+ONE_NIGHT = re.compile(r"[^_]+_\d{8}(?:T\d{6}Z)?\Z")  # a series' own ID has no such date
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
 
 
@@ -138,6 +141,43 @@ def chore_problems(item):
     return []
 
 
+def away_marker(title):
+    """True for the one title an agent may delete, once Paul says Yes."""
+    return " ".join(str(title or "").split()).casefold() == AWAY_TITLE.casefold()
+
+
+def one_night(event_id):
+    return bool(ONE_NIGHT.match(str(event_id or "")))
+
+
+def delete_problems(item):
+    """A card's `delete` list is what his Yes deletes, and the page doesn't show it. So every
+    night in it has to be one he can see on the card, and one the guard would let go."""
+    holders = [item] + [p for p in item.get("parts") or [] if isinstance(p, dict)]
+    holders += [o for h in list(holders) for o in h.get("options") or [] if isinstance(o, dict)]
+    targets = []
+    for h in holders:
+        named = h.get("delete")
+        if named not in (None, []):
+            targets += named if isinstance(named, list) else [named]
+    if not targets:
+        return []
+    found = []
+    if item.get("kind") != "calendar":
+        found.append("a card with `delete` is `kind: \"calendar\"`, or his Yes deletes nothing")
+    if not item.get("when"):
+        found.append("a card with `delete` names every night in `when`")
+    for t in targets:
+        start = str(t.get("start") or "") if isinstance(t, dict) else ""
+        if not isinstance(t, dict) or not one_night(t.get("eventId")) \
+                or not away_marker(t.get("title")) or not re.match(r"\d{4}-\d\d-\d\dT", start):
+            found.append("`delete` takes only {eventId, title, start} of single nights titled "
+                         "\"%s\"" % AWAY_TITLE)
+        elif start[:10] not in (item.get("dates") or []):
+            found.append("`delete` holds %s, which is not in `dates`" % start[:10])
+    return list(dict.fromkeys(found))
+
+
 def problems(item, memory):
     """Everything wrong with a card about to be written. A write that only updates a card's
     status or result carries none of these fields and always passes. Only a card Paul still has
@@ -147,5 +187,5 @@ def problems(item, memory):
     if item.get("status", "open") == "open":
         if "when" in item and ("dates" in item or "title" in item):
             found = date_problems(item) + found
-        found += bundle_problems(item) + chore_problems(item)
+        found += bundle_problems(item) + chore_problems(item) + delete_problems(item)
     return found
