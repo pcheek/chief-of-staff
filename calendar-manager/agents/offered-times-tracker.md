@@ -37,6 +37,8 @@ Skip booking-link emails (Calendly, Google booking pages). Those times are alrea
 
   Report each slot as written plus Paul's local time and Boston time (`tz.py show`).
 - **Unclear.** If the date or time zone is ambiguous, ask instead of guessing.
+- **Can't be read.** A protected or encrypted message shows no time, so it is not an offer: leave it
+  out. Paul's email triage already tells him about it. Never ask him to open it.
 
 ## Decide per thread
 
@@ -50,7 +52,9 @@ Ask Clef for each thread's `status` and each email's `email_kind`; the cases bel
      them.
 2. **Open.** No answer yet, or still negotiating. Create nothing. List the thread in
    `proposed_for_paul` with every slot offered, the person, and the Gmail thread link, so
-   the run report shows Paul what's outstanding.
+   the run report shows Paul what's outstanding. One entry per thread, never two people in one.
+   When his scheduler is handling the thread and nothing is asked of Paul, start the proposal with
+   "No action:" so it stays in the report and gets no card.
 3. **Double-offered.** A slot overlaps an existing busy event, or the same slot went to two
    different people. Flag it in `proposed_for_paul`. Create nothing.
 4. **Cold.** More than 7 days since the offer, no reply, and no rule in guidance.md. Ask once

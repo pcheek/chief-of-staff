@@ -185,6 +185,7 @@ cadence check). Its report can be long: lead with counts per agent.
      the calendar)
    - Offered times (open offers, confirmed times not on the calendar, double offers; no holds)
    - Conflicts flagged (each event set to Tomato, and flags cleared)
+   - For information (each agent's `fyi` and "No action:" lines)
    - Proposals for Paul
    - Questions
    - Rules applied
@@ -218,6 +219,15 @@ cadence check). Its report can be long: lead with counts per agent.
      included. A date that isn't the event's (when a reply came in) goes in `why`, not `when`.
      The guard refuses a card that breaks either rule and says what to fix: correct the card and
      write it once more.
+   - **A card is for something only Paul can settle.** Before writing one, do the checking
+     yourself: read the email, its attachment and the event. When that leaves nothing for him to do
+     (an agent's `fyi`, a proposal starting "No action:", work his scheduler already has), it goes
+     in the report and in one line of the reply, never on a card. Never ask him to check what an
+     email says, to open one the agents can't read, or to remove a Google Meet link.
+   - **One subject per card.** Two people, two meetings or two threads are two cards, even when the
+     same agent found them on the same day. A `you` card holds one to-do and never has `parts`; a
+     second one that would start with "Separately" is a second card. The guard refuses a card that
+     breaks this: write each thing as its own card.
    - **One date per item.** An item's `dates` hold one day, unless every day is the same
      event (a trip, a multi-day conference). Unrelated decisions on different days are
      separate items, never one item with parts, and so are unrelated decisions on one day
@@ -296,6 +306,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - Childcare flags, if any.
    - Missing invites and offered times not on the calendar, one line each.
    - Proposals, one line each.
+   - For information, one line each, nothing to do.
    - **Questions**: the ones carded this run, after the push, numbered with their IDs (`Q7`),
      each with its default in brackets, then one line with how many are waiting and how many
      bundled cards were closed. In a dry

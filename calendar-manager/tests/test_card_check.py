@@ -60,5 +60,39 @@ class ClaimsTest(unittest.TestCase):
         self.assertEqual(len(self.check([{"text": "x", "options": [{"text": text}]}], "parts")), 1)
 
 
+class OneThingTest(unittest.TestCase):
+    def check(self, **item):
+        return cc.problems(dict({"status": "open", "kind": "you", "title": "Pick a time"}, **item),
+                           MEMORY)
+
+    def test_one_question_per_card(self):
+        self.assertEqual(len(self.check(kind="question", title="Q1/Q2/Q3: dinner, demo, drive")), 1)
+        for ok in ("Q1: is dinner settled?", "Q1: plan for Q4 2026?", "Q1: dinner (Q1)"):
+            self.assertEqual(self.check(kind="question", title=ok), [], ok)
+
+    def test_a_to_do_has_no_parts(self):
+        parts = [{"id": "a", "text": "Book the hotel"}, {"id": "b", "text": "Accept the invite"}]
+        self.assertEqual(len(self.check(parts=parts)), 1)
+        self.assertEqual(self.check(parts=parts[:1]), [])
+        self.assertEqual(self.check(parts=parts, kind="calendar"), [])  # a day's conflicts
+
+    def test_a_second_subject(self):
+        self.assertEqual(len(self.check(proposal="Pick a time. Separately, open the other reply.")), 1)
+        self.assertEqual(self.check(proposal="The two rooms are booked separately, as usual."), [])
+
+    def test_never_a_meet_link_chore(self):
+        for text in ("Remove the Meet link from Travel: Lisbon", "Turn off auto-Meet in settings",
+                     "Start it Monday and remove the auto-added Google Meet link."):
+            self.assertEqual(len(self.check(proposal=text)), 1, text)
+            self.assertEqual(len(self.check(title=text)), 1, text)
+        for ok in ("Take the meeting off Monday", "Join by the Google Meet link",
+                   "Move it. The Meet link stays."):
+            self.assertEqual(self.check(proposal=ok), [], ok)
+
+    def test_finished_work_and_status_writes_pass(self):
+        self.assertEqual(self.check(status="applied", title="Q1/Q2: closed"), [])
+        self.assertEqual(cc.problems({"status": "applied", "applied": {"result": "Split"}}, MEMORY), [])
+
+
 if __name__ == "__main__":
     unittest.main()
