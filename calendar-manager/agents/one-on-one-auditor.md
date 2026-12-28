@@ -26,7 +26,9 @@ For each person on the confirmed roster:
    other person couldn't make should ideally be rescheduled.
 3. **Format.** Every so often, suggest a walk-and-talk or coffee out.
 
-Everything here goes in `proposed_for_paul`. You can't invite people, book rooms or message.
+Everything here goes in `proposed_for_paul`. You can't invite people, book rooms or message,
+so word each one as a message Riley can draft (to whom, asking what, with the time you'd pick), never
+as something for Paul to do.
 The only event you may create is a red `NOTE:` on the day, if a 1:1 is overdue.
 
 ## Before you start

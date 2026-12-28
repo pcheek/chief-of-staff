@@ -7,6 +7,8 @@ card by `dates`), a card saying Paul approved something with no decision behind 
 holding several unrelated things, and a card asking Paul to take a Meet link off an event.
 It also refuses a card that asks Paul about a time zone, which Claude works out itself.
 A card whose Yes deletes something is held to the same rules as the delete itself.
+There are no to-do cards: every card says what Riley does on Yes, and anything that means
+writing to someone carries the full message in `draft`, which a Yes saves in Gmail.
 
 Stdlib only.
 """
@@ -44,6 +46,21 @@ MEET = re.compile(
 ZONE_ASK = re.compile(
     r"\b(?:confirm|verify|which|what|check|clarify|tell (?:me|riley|us))\b[^.?!;]{0,60}"
     r"\b(?:time[- ]?)?zones?\b", re.I)
+# A part or option that hands Paul the writing: "Ask Dana to move it", "Reply to Sam", "Decline it".
+HANDOFF = re.compile(
+    r"(?:^|[.:;]\s+|\b(?:[Tt]hen|and)\s+|\b(?:Riley|You|you)\s+)"
+    r"(?:(?:Ask|ask|Tell|tell|Email|email|Notify|notify|Remind|remind)s?"
+    r"\s+(?!(?:you|Paul|from|thread|chain|says?|shows?|is|was|about)\b)\w"
+    r"|(?:Reply|reply|Replies|replies|(?:Write|write)s?\s+(?:to|back)|Forward|forward|Forwards|forwards"
+    r"|RSVP)\b|(?:Decline|decline)s?\b|(?:Phone|phone|Text|text|Call|call"
+    r"|Message|message)s?\s+(?:him|her|them|[A-Z]\w+\s+to)\b)"
+    r"|^(?:Confirm|Decide|Settle|Say|Have|Respond|Answer)\b|^Accept\s+(?!the\s+(?:overlap|conflict))"
+    r"|\byourself\b")
+DRAFT_CLAIM = re.compile(r"\b(?:sav|writ|put|leav|creat)(?:e|es|s)?\s+(?:a|the|this|that)\s+"
+                         r"(?:[\w']+\s+){0,2}(?:draft|reply|email|note\s+to)\b", re.I)
+ADDRESS = re.compile(r"[^@\s<>,;]+@[^@\s<>,;]+\.[a-z]{2,}\Z", re.I)
+BLANK = re.compile(r"\[[^\]\n]{2,60}\]|\{\{?[^}\n]+\}|\bTBD\b|\bXX+\b")
+DASHES = re.compile("[\u2013\u2014]|--")
 AWAY_TITLE = "Evening Routine (away: delete)"
 ONE_NIGHT = re.compile(r"[^_]+_\d{8}(?:T\d{6}Z)?\Z")  # a series' own ID has no such date
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
@@ -131,11 +148,69 @@ def bundle_problems(item):
     asked = {c.upper() for c in QUESTION.findall(str(item.get("title") or ""))}
     if len(asked) > 1:
         problems.append("the title names %s: one card per question" % ", ".join(sorted(asked)))
-    if item.get("kind") == "you" and len(item.get("parts") or []) > 1:
-        problems.append("a `you` card holds one to-do: write one card per part")
     if any(ASIDE.search(text) for text in card_texts(item) if isinstance(text, str)):
         problems.append("\"Separately\" starts a second subject: give it its own card or drop it")
     return problems
+
+
+def holders(item):
+    """Everything Paul can say Yes to: the options where there are any, else the parts, else
+    the card itself."""
+    top = [p for p in item.get("parts") or [] if isinstance(p, dict)] or [item]
+    for h in top:
+        options = [o for o in h.get("options") or [] if isinstance(o, dict)]
+        yield from options or [h]
+
+
+def draft_problems(item):
+    """Paul's Yes saves a message exactly as the card shows it, so it has to be finished."""
+    everything = [item] + [p for p in item.get("parts") or [] if isinstance(p, dict)]
+    everything += [o for h in list(everything) for o in h.get("options") or []
+                   if isinstance(o, dict)]
+    decided = [id(h) for h in holders(item)]
+    found = []
+    for h in everything:
+        d = h.get("draft")
+        if d in (None, {}):
+            continue
+        if item.get("kind") != "calendar":
+            found.append("a card with a `draft` is `kind: \"calendar\"`, or his Yes saves nothing")
+        if id(h) not in decided:
+            found.append("put `draft` on the option or part that sends it, not above it")
+        if not isinstance(d, dict):
+            found.append("`draft` is {to, subject, body} plus `cc` and `replyToMessageId`")
+            continue
+        for key in ("to", "cc"):
+            named = d.get(key) or []
+            if not isinstance(named, list) or (key == "to" and not named) or \
+                    not all(isinstance(a, str) and ADDRESS.match(a) for a in named):
+                found.append("`draft.%s` is a list of plain email addresses" % key)
+        for key in ("subject", "body"):
+            text = d.get(key)
+            if not isinstance(text, str) or not text.strip():
+                found.append("`draft.%s` is empty" % key)
+            elif BLANK.search(text):
+                found.append("`draft.%s` still has a blank to fill in (%r)" % (
+                    key, BLANK.search(text)[0]))
+            elif DASHES.search(text):
+                found.append("`draft.%s` has a dash: use a period, comma or colon" % key)
+    return list(dict.fromkeys(found))
+
+
+def todo_problems(item):
+    """Paul decides; Riley does. A card never hands him the work, under any kind."""
+    if item.get("kind") == "you":
+        return ["there are no to-do cards: write what Riley does on Yes (a calendar change, or a "
+                "message in `draft`) as `kind: \"calendar\"`, or put it in the run report"]
+    if item.get("kind") != "calendar":
+        return []
+    for h in holders(item):
+        text = str(h.get("text") or (h.get("proposal") if h is item else "") or "")
+        m = HANDOFF.search(text) or DRAFT_CLAIM.search(text)
+        if m and not h.get("draft") and not h.get("accept"):
+            return ["%r hands Paul the work: say what Riley does on Yes, with the message in `draft` "
+                    "(or `accept` for an invite)" % text[:90]]
+    return []
 
 
 def chore_problems(item):
@@ -202,5 +277,5 @@ def problems(item, memory):
         if "when" in item and ("dates" in item or "title" in item):
             found = date_problems(item) + found
         found += bundle_problems(item) + chore_problems(item) + delete_problems(item)
-        found += zone_problems(item)
+        found += zone_problems(item) + todo_problems(item) + draft_problems(item)
     return found

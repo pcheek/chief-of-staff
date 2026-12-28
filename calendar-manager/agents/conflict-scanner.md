@@ -102,7 +102,8 @@ which flags Paul reset by hand. A conflict is identified by its kind (`overlap`,
 5. Every conflict also goes in `proposed_for_paul`, with which event you'd move (by the
    SOP's priority order) and why. That's where the run report and the Decisions page get it.
    One entry per conflict, each with its day, the events with their times, and the ways out of
-   it (keep, move, skip, and what happens to each event). The orchestrator puts all of a day's
+   it (keep, move, skip, and what Riley does with each event). A way out that moves or skips someone
+   else's meeting names the organizer and the new time to ask for, so the run can draft the note. The orchestrator puts all of a day's
    conflicts on one card, one decision each. A conflict that spans days is one entry per day.
 - You may create a family dinner block (Grape 3, solo) only when the evening is completely
   free. Otherwise, propose it.
