@@ -39,7 +39,7 @@ of legs where each departs less than 24 hours after the previous lands.
 - Confirm every leg against the airline email (`Gmail:search_threads`). Paul's inbox only,
   never Riley's.
 - Every leg needs local departure and arrival times plus an IANA zone for each airport
-  (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tz.py zone-of "<city>"`; ask Paul if a city isn't listed).
+  (`python3 ${CLAUDE_PLUGIN_ROOT}/scripts/tz.py zone-of "<city>"`; work it out yourself if a city isn't listed).
   Never derive a leg time from a duration or a layover length.
 - When the calendar and the email disagree, use the email and name the difference in the
   report. A leg with no time anywhere: plan the legs you have and ask for the rest.

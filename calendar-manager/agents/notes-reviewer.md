@@ -58,9 +58,9 @@ The orchestrator passes in the mode (`daily`, `weekly` or `quarter`), the date w
 **location timeline** (the IANA zone he's in for each day of the window, with Boston as the
 default), and whether this is a `dry-run`. In a dry run, call no create or update tool. Report what you would do.
 
-## Classification (Clef only)
+## Classification (Clef first)
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `intent`, `problem_resolved` and `thread_status` questions decide what Paul's note asks for, whether an agent note is still true, and where an offered-time thread stands. You check the facts, act within the guardrails, and write. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **Clef classifies. You settle only what it returns `unsure` on.** Its `intent`, `problem_resolved` and `thread_status` questions decide what Paul's note asks for, whether an agent note is still true, and where an offered-time thread stands. You check the facts, act within the guardrails, and write. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
 
 ## Guardrails (a hook enforces these; a denied call is final)
 
@@ -77,7 +77,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   Never do offset or daylight-saving math yourself. Never use EST, GMT or CET as zone names.
   Omit `timeZone` on events that cross zones. Judge every "morning", "evening", "7am" or
   "6pm" rule in the zone Paul is in that day, per the location timeline. If `tz.py` exits 2,
-  or you can't tell which zone a time is in, ask.
+  or a time has no zone, work it out (`references/timezones.md`, "Working out a zone").
+  Never ask Paul about a time zone.
 - **Never the past.** Never create or edit anything that has already started. Read an
   event (`get_event`, `list_events` or `search_events`) in this run before any update.
 - **Write as Riley.** When the orchestrator says writes go through riley@cheek.org, make
@@ -89,8 +90,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   `get_event` in the same run.
 - Never run git yourself and never touch the memory folder's `state/`, `.claude/`,
   `.gitignore` or the guard's config. The orchestrator commits and pushes.
-- Unsure, or the action touches someone else? Don't act. Ask:
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent notes-reviewer --question "..." --default "..." --context "..." --event <id>`
+- The action touches someone else? Don't act: propose it.
+- Unsure? Answer it yourself first (SOP, "Answer it yourself first"). Only what still takes
+  Paul is a question:
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent notes-reviewer --question "..." --default "..." --context "..." --event <id> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
 
 ## Return
 

@@ -64,6 +64,7 @@ SYNCED = ["guidance.json", "guidance.md", "questions.md", "runs", "conflict-flag
 # cap, one card per open question would put the whole backlog on Paul's page in one run.
 MAX_NEW_CARDS = 15
 MAX_OPEN_CARDS = 25
+MAX_SETTLED_SHOWN = 80
 NETWORK_ERRORS = re.compile(r"could not resolve|connection|timed out|unable to access|"
                             r"\b(429|500|502|503|504)\b|early eof|remote end hung up", re.I)
 REJECTED = re.compile(r"rejected|non-fast-forward|fetch first|failed to push", re.I)
@@ -195,6 +196,8 @@ def render(data):
     with open(os.path.join(HOME, "guidance.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
+    settled = sorted((q for q in data["questions"] if q["status"] == "settled"),
+                     key=lambda q: q.get("settled", ""))[-MAX_SETTLED_SHOWN:]
     open_qs = [q for q in data["questions"] if q["status"] == "open"]
     q_lines = ["# Open questions for Paul", ""]
     if not open_qs:
@@ -206,8 +209,44 @@ def render(data):
             q_lines.append("  - Default until answered: %s" % q["default"])
         if q.get("context"):
             q_lines.append("  - Context: %s" % q["context"])
+    if settled:
+        q_lines += ["", "# Worked out by Claude", "",
+                    "Follow these. They are not Paul's decisions and approve nothing: a rule in "
+                    "guidance.md or a later answer from him wins.", ""]
+    for q in settled:
+        q_lines.append("- **%s** [%s] %s" % (q["id"], q["agent"], q["question"]))
+        q_lines.append("  - Answer: %s (%s)" % (q["answer"], q["basis"]))
     with open(os.path.join(HOME, "questions.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(q_lines) + "\n")
+
+
+# Paul (Dec 27): Claude answers a question first, and he only sees what is left.
+ONLY_PAUL = {
+    "preference": "his taste or priorities, with no rule or past answer that covers it",
+    "approval": "spends money, commits him, or touches someone else",
+    "private-fact": "something only he knows, that no email, event, document or web page says",
+}
+ZONE = re.compile(r"\btime[- ]?zones?\b|\bzone table\b|\b(?:which|what) zone\b"
+                  r"|\b(?:America|Europe|Asia|Africa|Australia|Pacific|Atlantic|Indian)/[A-Z]", re.I)
+TOOLING = re.compile(r"\bany action needed\b|\bthe guard (?:denied|blocked|refused|could ?n[o']t)\b"
+                     r"|\b(?:clef_ask|guidance|tz|calendar_call)\.py\b", re.I)
+
+
+def never_ask(question):
+    """Why this question never goes to Paul, whoever asks it, or None."""
+    if ZONE.search(question):
+        return ("Paul never gets a time zone question. Work it out with references/timezones.md, "
+                "\"Working out a zone\", and show both zones where you write the time. If "
+                "something else is left to ask, ask that without the zone")
+    if TOOLING.search(question):
+        return ("a blocked command or a tool error is not a question for Paul. Fix it (read the "
+                "event again on its own, simpler command) or report it in `error`")
+    return None
+
+
+def untried(q):
+    """Open, and nobody has recorded why it takes Paul to answer it."""
+    return q["status"] == "open" and not (q.get("only_paul") and q.get("checked"))
 
 
 def add_question(data, agent, question, default="", context="", event=""):
@@ -323,9 +362,21 @@ def cmd_init(args, data):
 
 
 def cmd_ask(args, data):
+    why = never_ask(args.question)
+    if why:
+        sys.exit("not asked: %s." % why)
+    same = [q for q in data["questions"] if norm(q["question"]) == norm(args.question)]
+    done = next((q for q in same if q["status"] == "settled"), None)
+    if done:
+        print("%s already worked out: %s (%s)" % (done["id"], done["answer"], done["basis"]))
+        return
+    already = any(q["status"] == "open" for q in same)
+    tried = bool((args.checked or "").strip() and args.only_paul)
+    if not tried and not already:
+        sys.exit("not asked: answer it yourself first (SOP, \"Answer it yourself first\"). If it "
+                 "still takes Paul, send it again with --checked \"<what you looked at and what "
+                 "it said>\" and --only-paul <%s>." % "|".join(ONLY_PAUL))
     days = card_check.asked_days(args.question)
-    already = any(q["status"] == "open" and norm(q["question"]) == norm(args.question)
-                  for q in data["questions"])
     if len(days) > 1 and not args.one_answer and not already:
         sys.exit("not asked: this asks about separate days (%s). Paul may answer each one "
                  "differently, so ask one question per day or event, each with its own default. "
@@ -333,6 +384,8 @@ def cmd_ask(args, data):
                  % ", ".join(days))
     q, new = add_question(data, args.agent, args.question, args.default or "",
                           args.context or "", args.event or "")
+    if tried:
+        q.update(checked=args.checked.strip(), only_paul=args.only_paul)
     save(data)
     print("%s %s" % (q["id"], "new" if new else "already open (asked %dx)" % q["times_asked"]))
 
@@ -345,6 +398,50 @@ def cmd_open(args, data):
     for q in qs:
         print("%s [%s] %s\n    default: %s" % (q["id"], q["agent"], q["question"],
                                                q.get("default") or "-"))
+
+
+def cmd_untried(args, data):
+    """The questions Claude should try to answer next: the ones already on a card in front of
+    Paul, then what this run's items wait on, then the newest."""
+    cards = {}
+    for item in read_items(args.items):
+        ids = question_ids(item.get("title"))
+        if item["status"] == "open" and item.get("kind") == "question" and len(ids) == 1:
+            cards[ids[0]] = item["id"]
+    todo = {q["id"].upper(): q for q in data["questions"] if untried(q)}
+    newest = sorted(todo, key=lambda i: int(i[1:]), reverse=True)
+    order = [i for i in dict.fromkeys(list(cards) + qid_list(args.first, data["questions"])
+                                      + newest) if i in todo]
+    print(json.dumps({"questions": [dict(todo[i], card=cards.get(i)) for i in order[:args.limit]],
+                      "left": max(0, len(order) - args.limit)}, indent=1))
+
+
+def cmd_settle(args, data):
+    """Record Claude's own answer. It never becomes a rule and never counts as Paul's word."""
+    q = find(data["questions"], args.qid)
+    if q["status"] == "answered":
+        sys.exit("%s is already answered by Paul: %s" % (q["id"], q["answer"]))
+    if not args.answer.strip() or not args.basis.strip():
+        sys.exit("say the answer and what it rests on")
+    q.update(status="settled", answer=args.answer.strip(), basis=args.basis.strip(),
+             settled=now())
+    save(data)
+    print("%s worked out" % q["id"])
+
+
+def cmd_keep(args, data):
+    """Claude tried, and it takes Paul: now it may get a card."""
+    q = find(data["questions"], args.qid)
+    if q["status"] != "open":
+        sys.exit("%s is %s, not open" % (q["id"], q["status"]))
+    why = never_ask(q["question"])
+    if why:
+        sys.exit("not for Paul: %s." % why)
+    if not args.checked.strip():
+        sys.exit("say what you looked at and what it said")
+    q.update(checked=args.checked.strip(), only_paul=args.only_paul)
+    save(data)
+    print("%s is for Paul (%s)" % (q["id"], args.only_paul))
 
 
 def qid_list(text, questions):
@@ -428,15 +525,18 @@ def pick_cards(questions, items=(), first=()):
     questions held in open bundles, soonest bundle first, then those a closed bundle left open
     (closing it took away the only card they had), then the newest questions. A question that
     already has a card of its own, open or closed, is never picked again. A bundle is `ready`
-    to close once none of its questions is still waiting for a card.
+    to close once none of its questions is still waiting for a card. A question Claude hasn't
+    tried to answer yet waits, whatever its place in line.
     """
     live, done, bundles, orphans = sort_items(items)
     by_id = {q["id"].upper(): q for q in questions if q["status"] == "open"}
+    tried = {i for i, q in by_id.items() if not untried(q)}
     newest = sorted(by_id, key=lambda i: int(i[1:]), reverse=True)
     order = list(first) + [q for b in bundles for q in b["questions"]] + orphans + newest
     queue = [i for i in dict.fromkeys(order) if i in by_id and i not in live | done]
     room = max(0, min(MAX_NEW_CARDS, MAX_OPEN_CARDS - len(live)))
-    picked, left = queue[:room], queue[room:]
+    picked = [i for i in queue if i in tried][:room]
+    left = [i for i in queue if i not in picked]
     out = []
     for b in bundles:
         waiting = [q for q in b["questions"] if q in left]
@@ -599,10 +699,14 @@ def _identity(coll, item):
 def _combine(coll, a, b, base):
     """Fold b (our replayed change) into a (upstream) for the same item."""
     if coll == "questions":
-        if b.get("status") == "answered" and a.get("status") != "answered":
-            for k in ("status", "answer", "answered", "rule"):
+        rank = ["open", "settled", "answered"]  # Paul's answer beats Claude's
+        if rank.index(b.get("status", "open")) > rank.index(a.get("status", "open")):
+            for k in ("status", "answer", "answered", "rule", "basis", "settled"):
                 if k in b:
                     a[k] = b[k]
+        for k in ("checked", "only_paul"):
+            if b.get(k):
+                a[k] = b[k]
         grown = b.get("times_asked", 0) - (base or {}).get("times_asked", 0)
         a["times_asked"] = a.get("times_asked", 0) + max(0, grown)
         a["last_asked"] = max(a.get("last_asked", ""), b.get("last_asked", ""))
@@ -843,6 +947,20 @@ def main():
     p.add_argument("--default")
     p.add_argument("--context")
     p.add_argument("--event")
+    p.add_argument("--checked", help="what you looked at to answer it yourself, and what it said")
+    p.add_argument("--only-paul", choices=list(ONLY_PAUL), help="why it still takes Paul")
+    p = sub.add_parser("untried")
+    p.add_argument("--items", nargs="+", required=True, help="the page's items, as for pick-cards")
+    p.add_argument("--first", help="question IDs this run's items wait on, soonest first")
+    p.add_argument("--limit", type=int, default=30)
+    p = sub.add_parser("settle")
+    p.add_argument("qid")
+    p.add_argument("--answer", required=True)
+    p.add_argument("--basis", required=True, help="the source it rests on")
+    p = sub.add_parser("keep")
+    p.add_argument("qid")
+    p.add_argument("--checked", required=True)
+    p.add_argument("--only-paul", required=True, choices=list(ONLY_PAUL))
     p = sub.add_parser("open")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("pick-cards")
@@ -883,7 +1001,8 @@ def main():
             "add-rule": cmd_add_rule, "supersede": cmd_supersede, "rules": cmd_rules,
             "tick": cmd_tick, "candidates": cmd_candidates, "promoted": cmd_promoted,
             "where": cmd_where, "sync": cmd_sync, "pick-cards": cmd_pick_cards,
-            "day-cards": cmd_day_cards,
+            "day-cards": cmd_day_cards, "untried": cmd_untried, "settle": cmd_settle,
+            "keep": cmd_keep,
         }[args.cmd](args, data)
 
 

@@ -6,7 +6,8 @@ remember the answer.
 
 ## Clef setup (classification)
 
-No Claude model classifies anything here. Every category, yes/no, and ranking judgment goes to
+Clef classifies first, and Claude settles only what Clef is unsure about, before Paul is asked.
+Every category, yes/no, and ranking judgment goes to
 Cloudflare's Clef decision model through `scripts/clef_ask.py`; the agents retrieve, extract,
 do arithmetic, and write (`skills/calendar-sop/references/classification.md`). If Clef is
 unreachable, the run stops before it touches the calendar and says why.
@@ -184,7 +185,14 @@ Paul's other sessions are unaffected.
 | | Updating an event the run hasn't read (get, list or search) in the last 30 minutes |
 | | With the cloud config: writes through any connector other than Riley's, or to any calendar but `paul@cheek.org` by explicit id |
 
-A denied call is final. The agent logs a question instead.
+A denied call is final. The agent reports it instead.
+
+Claude answers a question before Paul sees it. `guidance.py ask` refuses a time zone question or a
+tool error outright, and anything else that doesn't say what was checked and why it still takes
+Paul (his preference, his approval, or a fact only he knows). Each run also works through up to 30
+older questions (`untried`, then `settle` or `keep`), and `pick-cards` never cards one that hasn't
+been tried. Answers Claude worked out are listed in the run report and `questions.md`, never count
+as Paul's decision, and give way to any later answer of his (`guidance.py answer`).
 
 The accept check reads the page named by `decisions_slug` in the guard's config, which defaults
 to the live Command Center. The delete check reads the same page. An empty value turns

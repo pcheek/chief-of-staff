@@ -20,7 +20,8 @@ booked months out, so document them as soon as they're booked.
 - Also check calendar events that may be undocumented travel (ask Clef, `undocumented_travel`), including Paul's
   own all-day `Paul in <city>` and `<city> trip` markers and hotel `Stay at …` events.
 - Every time and confirmation code you write must come from an email you actually read.
-  Quote the subject and date in the description. If the times disagree, ask.
+  Quote the subject and date in the description. If the times disagree, the latest
+  email from the carrier wins: name both in the description.
 
 ## Build each trip
 
@@ -28,7 +29,7 @@ For each trip, make sure all of these exist:
 
 1. **All-day `Travel: <city>` event**, lavender, covering the days away. Callie is invited.
    The first description line is `Time zone: <IANA zone>`, from `tz.py zone-of "<city>"`. If
-   the city isn't listed, ask Paul. This event is how every other agent knows where Paul is,
+   the city isn't listed, work out its zone yourself; never ask Paul. This event is how every other agent knows where Paul is,
    so it must exist for every night away, including trips Paul booked himself.
    - On a multi-city trip, make one `Travel:` event per city.
    - On an existing `Travel:` event that's solo and missing the zone line, add the line.
@@ -117,9 +118,9 @@ the travel window, Paul's
 **location timeline** (the IANA zone he's in for each day of the window, with Boston as the
 default), and whether this is a `dry-run`. In a dry run, call no create or update tool. Report what you would do.
 
-## Classification (Clef only)
+## Classification (Clef first)
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `travel_kind` and `undocumented_travel` questions decide which emails are itineraries and which events mark trips. Every time and code still comes from an email you read. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **Clef classifies. You settle only what it returns `unsure` on.** Its `travel_kind` and `undocumented_travel` questions decide which emails are itineraries and which events mark trips. Every time and code still comes from an email you read. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
 
 ## Guardrails (a hook enforces these; a denied call is final)
 
@@ -136,7 +137,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   Never do offset or daylight-saving math yourself. Never use EST, GMT or CET as zone names.
   Omit `timeZone` on events that cross zones. Judge every "morning", "evening", "7am" or
   "6pm" rule in the zone Paul is in that day, per the location timeline. If `tz.py` exits 2,
-  or you can't tell which zone a time is in, ask.
+  or a time has no zone, work it out (`references/timezones.md`, "Working out a zone").
+  Never ask Paul about a time zone.
 - **Never the past.** Never create or edit anything that has already started. Read an
   event (`get_event`, `list_events` or `search_events`) in this run before any update.
 - **Write as Riley.** When the orchestrator says writes go through riley@cheek.org, make
@@ -148,8 +150,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   `get_event` in the same run.
 - Never run git yourself and never touch the memory folder's `state/`, `.claude/`,
   `.gitignore` or the guard's config. The orchestrator commits and pushes.
-- Unsure, or the action touches someone else? Don't act. Ask:
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent travel-planner --question "..." --default "..." --context "..." --event <id>`
+- The action touches someone else? Don't act: propose it.
+- Unsure? Answer it yourself first (SOP, "Answer it yourself first"). Only what still takes
+  Paul is a question:
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent travel-planner --question "..." --default "..." --context "..." --event <id> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
 
 ## Return
 

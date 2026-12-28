@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TRIED = ("--checked", "the email thread", "--only-paul", "preference")
 SCRIPTS = os.path.join(HERE, "..", "scripts")
 GUIDANCE = os.path.join(SCRIPTS, "guidance.py")
 sys.path.insert(0, SCRIPTS)
@@ -129,8 +130,8 @@ class Sync(unittest.TestCase):
     def test_overlapping_runs_merge_without_force(self):
         self.g(self.a, "sync", "pull")
         self.g(self.b, "sync", "pull")
-        qa = self.g(self.a, "ask", "--agent", "x", "--question", "Daily question?").split()[0]
-        qb = self.g(self.b, "ask", "--agent", "y", "--question", "Weekly question?").split()[0]
+        qa = self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "Daily question?").split()[0]
+        qb = self.g(self.b, "ask", *TRIED, "--agent", "y", "--question", "Weekly question?").split()[0]
         self.assertEqual(qa, qb)
         self.g(self.a, "sync", "push", "--message", "run daily")
         out = self.g(self.b, "sync", "push", "--message", "run weekly")

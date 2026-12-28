@@ -9,6 +9,7 @@ import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TRIED = ("--checked", "the email thread", "--only-paul", "preference")
 GUIDANCE = os.path.join(HERE, "..", "scripts", "guidance.py")
 GITIGNORE = "state/\nconfig.json\n"
 GITATTRIBUTES = ("guidance.json merge=calendar-guidance\n"
@@ -73,8 +74,8 @@ class SyncTest(unittest.TestCase):
     def test_overlapping_runs_both_land_without_force(self):
         self.g(self.a, "sync", "pull")
         self.g(self.b, "sync", "pull")
-        qa = self.g(self.a, "ask", "--agent", "x", "--question", "Daily question?").split()[0]
-        qb = self.g(self.b, "ask", "--agent", "y", "--question", "Weekly question?").split()[0]
+        qa = self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "Daily question?").split()[0]
+        qb = self.g(self.b, "ask", *TRIED, "--agent", "y", "--question", "Weekly question?").split()[0]
         self.assertEqual(qa, qb)  # both runs picked the same next id
         self.g(self.a, "sync", "push", "--message", "run 2026-10-05 daily")
         out = self.g(self.b, "sync", "push", "--message", "run 2026-10-04 weekly")
@@ -95,11 +96,11 @@ class SyncTest(unittest.TestCase):
         # A cloud session checks out its own claude/<name> branch; memory must still
         # land on main, and that session must still see what other runs pushed to main.
         sh("git", "checkout", "-q", "-b", "claude/some-session", cwd=self.a)
-        self.g(self.b, "ask", "--agent", "y", "--question", "Pushed by B?")
+        self.g(self.b, "ask", *TRIED, "--agent", "y", "--question", "Pushed by B?")
         self.g(self.b, "sync", "push", "--message", "b")
         out = self.g(self.a, "sync", "pull")
         self.assertIn("origin/main", out)
-        self.g(self.a, "ask", "--agent", "x", "--question", "From the session branch?")
+        self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "From the session branch?")
         out = self.g(self.a, "sync", "push", "--message", "session run")
         self.assertIn("origin/main", out)
         data, _, log = self.remote_data()
@@ -111,8 +112,8 @@ class SyncTest(unittest.TestCase):
         self.assertNotIn("claude/some-session", heads)
 
     def test_same_question_from_both_runs_merges(self):
-        self.g(self.a, "ask", "--agent", "x", "--question", "Shared question?", "--event", "e1")
-        self.g(self.b, "ask", "--agent", "x", "--question", "Shared question?", "--event", "e2")
+        self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "Shared question?", "--event", "e1")
+        self.g(self.b, "ask", *TRIED, "--agent", "x", "--question", "Shared question?", "--event", "e2")
         self.g(self.a, "sync", "push", "--message", "a")
         self.g(self.b, "sync", "push", "--message", "b")
         data, _, _ = self.remote_data()
@@ -125,7 +126,7 @@ class SyncTest(unittest.TestCase):
         self.g(self.a, "answer", "Q1", "--answer", "red", "--rule", "Notes are red.")
         self.g(self.a, "sync", "push", "--message", "answer Q1")
         self.g(self.b, "tick")
-        self.g(self.b, "ask", "--agent", "z", "--question", "Another?")
+        self.g(self.b, "ask", *TRIED, "--agent", "z", "--question", "Another?")
         self.g(self.b, "sync", "push", "--message", "run 2026-10-05 daily")
         data, _, _ = self.remote_data()
         q1 = next(q for q in data["questions"] if q["id"] == "Q1")
@@ -138,14 +139,14 @@ class SyncTest(unittest.TestCase):
             fh.write("{}")
         with open(os.path.join(self.a, "config.json"), "w") as fh:
             fh.write("{}")
-        self.g(self.a, "ask", "--agent", "x", "--question", "Q?")
+        self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "Q?")
         self.g(self.a, "sync", "push", "--message", "run")
         _, files, _ = self.remote_data()
         self.assertFalse([f for f in files if f.startswith("state/") or f == "config.json"])
 
     def test_simultaneous_pushes(self):
-        self.g(self.a, "ask", "--agent", "x", "--question", "From A?")
-        self.g(self.b, "ask", "--agent", "y", "--question", "From B?")
+        self.g(self.a, "ask", *TRIED, "--agent", "x", "--question", "From A?")
+        self.g(self.b, "ask", *TRIED, "--agent", "y", "--question", "From B?")
         errors = []
 
         def go(home, msg):

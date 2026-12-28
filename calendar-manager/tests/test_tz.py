@@ -44,7 +44,9 @@ class TzTest(unittest.TestCase):
         self.assertEqual(tz("zone-of", "cambridge"), (0, "America/New_York"))
         self.assertEqual(tz("zone-of", "Santa Fe"), (0, "America/Denver"))
         self.assertEqual(tz("zone-of", "Albuquerque"), (0, "America/Denver"))
+        self.assertEqual(tz("zone-of", "Las Vegas"), (0, "America/Los_Angeles"))
         self.assertEqual(tz("zone-of", "Atlantis")[0], 2)
+        self.assertIn("Never ask Paul", tz("zone-of", "Atlantis")[1])
 
     def test_bad_zone_names_rejected(self):
         self.assertNotEqual(tz("to-iso", "2026-10-05 13:00", "--zone", "EST")[0], 0)

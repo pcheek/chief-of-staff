@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """What the guard checks on a card's text before it reaches Paul's page. Pure functions.
 
-Four mistakes kept reaching the page although the run skill forbids them, so code catches them:
+These mistakes kept reaching the page although the run skill forbids them, so code catches them:
 a `dates` list that leaves out days the card's own `when` names (the page links and expires a
 card by `dates`), a card saying Paul approved something with no decision behind it, one card
 holding several unrelated things, and a card asking Paul to take a Meet link off an event.
+It also refuses a card that asks Paul about a time zone, which Claude works out itself.
 A card whose Yes deletes something is held to the same rules as the delete itself.
 
 Stdlib only.
@@ -40,6 +41,9 @@ MEET = re.compile(
     r"|\btak(?:e|es|ing)\b[^,.;!?]{0,60}\b%(link)s\s+(?:off|out)\b"
     r"|\bturn(?:s|ed|ing)?\s+off\b[^,.;!?]{0,60}\b(?:google[ -]meet|%(link)s)"
     % {"link": MEET_LINK}, re.I)
+ZONE_ASK = re.compile(
+    r"\b(?:confirm|verify|which|what|check|clarify|tell (?:me|riley|us))\b[^.?!;]{0,60}"
+    r"\b(?:time[- ]?)?zones?\b", re.I)
 AWAY_TITLE = "Evening Routine (away: delete)"
 ONE_NIGHT = re.compile(r"[^_]+_\d{8}(?:T\d{6}Z)?\Z")  # a series' own ID has no such date
 ITEM_ID = re.compile(r"\b(?:day-)?20\d\d-\d\d-\d\d-[a-z0-9][\w-]*", re.I)
@@ -178,6 +182,16 @@ def delete_problems(item):
     return list(dict.fromkeys(found))
 
 
+def zone_problems(item):
+    """Claude works out time zones; a card never hands one to Paul."""
+    texts = [item.get("title"), item.get("proposal"), item.get("question")]
+    for p in (item.get("parts") or []) + (item.get("options") or []):
+        texts.append(p.get("text") if isinstance(p, dict) else None)
+    return ["it asks Paul about a time zone (%r): work it out (references/timezones.md) and "
+            "write the time in both zones" % m[0]
+            for m in (ZONE_ASK.search(str(t or "")) for t in texts) if m][:1]
+
+
 def problems(item, memory):
     """Everything wrong with a card about to be written. A write that only updates a card's
     status or result carries none of these fields and always passes. Only a card Paul still has
@@ -188,4 +202,5 @@ def problems(item, memory):
         if "when" in item and ("dates" in item or "title" in item):
             found = date_problems(item) + found
         found += bundle_problems(item) + chore_problems(item) + delete_problems(item)
+        found += zone_problems(item)
     return found

@@ -129,6 +129,15 @@ class OneThingTest(unittest.TestCase):
                          {"id": "b", "delete": [hidden]}]}]}):
             self.assertTrue(found(**over), over)
 
+    def test_a_card_never_asks_paul_about_a_time_zone(self):
+        for text in ("Confirm Q131 zone.", "Confirm the start and fix the zone on the event",
+                     "What time and zone is Feb 4?", "Which time zone is Napa in?"):
+            self.assertTrue(cc.problems({"kind": "you", "proposal": text}, MEMORY), text)
+        for text in ("Riley moves it to 8:15am Pacific, the zone the agenda gives.",
+                     "Accept the 1:00pm ET (10:00am Pacific) call.",
+                     "Reply to them and state the time zone."):
+            self.assertEqual(cc.problems({"kind": "you", "proposal": text}, MEMORY), [], text)
+
     def test_finished_work_and_status_writes_pass(self):
         self.assertEqual(self.check(status="applied", title="Q1/Q2: closed"), [])
         self.assertEqual(cc.problems({"status": "applied", "applied": {"result": "Split"}}, MEMORY), [])
