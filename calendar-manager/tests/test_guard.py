@@ -358,6 +358,15 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(self.pre("mcp__Slack__slack_send_message", {}), "deny")
         self.assertEqual(self.pre("mcp__Gmail__create_draft", {}), "allow")
 
+    def test_littlebird_is_read_only(self):
+        self.guard_session()
+        for server in ("mcp__Littlebird_MCP__", "mcp__Littlebird-MCP__"):
+            for tool in ("search_user_context", "get_action_cards", "LB_INTERNAL_GET_MEETING"):
+                self.assertEqual(self.pre(server + tool, {}), "allow", tool)
+            for tool in ("ingest", "update_action_card", "dismiss_action_card", "submit_feedback",
+                         "LB_INTERNAL_CREATE_ROUTINE", "LB_INTERNAL_UPDATE_ROUTINE", "new_tool"):
+                self.assertEqual(self.pre(server + tool, {}), "deny", tool)
+
     def test_raw_calendar_api_denied(self):
         self.guard_session()
         self.assertEqual(self.pre("Bash", {"command":

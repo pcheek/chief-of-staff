@@ -64,7 +64,8 @@ the guardrails.
 ## Answer it yourself first
 
 Paul only sees a question Claude has tried and couldn't answer. Before you ask, look it up: the
-event and its description, the email thread and attachments, Drive, earlier events like it,
+event and its description, the email thread and attachments, Drive, Littlebird (what was on his
+screen, `references/littlebird.md`), earlier events like it,
 `guidance.md`, the answers in `questions.md`, the web for public facts. Then:
 
 - **The facts settle it:** act on it within the guardrails, and say what it rests on in your report.

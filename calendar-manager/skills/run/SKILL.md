@@ -83,6 +83,12 @@ cadence check). Its report can be long: lead with counts per agent.
      next 48 hours" and "today" are measured in that zone.
    - A city `tz.py` doesn't know: work out its zone yourself (`references/timezones.md`,
      "Working out a zone"). Never ask Paul, and never fall back to Boston.
+3a. **Check Littlebird**, every run (`skills/calendar-sop/references/littlebird.md`). One search,
+   from the last run's date to now: trips, bookings, times agreed or changed, cancellations. Then
+   one for each trip in the next 14 days that has no confirmation in Gmail. Compare what it shows
+   with the calendar and pass each lead, with its app and date, to the agent that owns it. A time
+   or place that disagrees with the calendar always reaches the report. If the tools aren't there,
+   say so in the report and carry on.
 3b. **Apply Paul's decisions** before dispatching agents, so they see the result. The
    Calendar Decisions page (its URL is in guidance.md) keeps every proposal Paul has
    decided. Read its `items` collection with the ArtifactData tool. Items Paul decided wait
@@ -181,7 +187,8 @@ cadence check). Its report can be long: lead with counts per agent.
      run, apply nothing.
 4. **Dispatch agents** with the Agent tool. Give each one the mode, the window (see
    **Windows** above), `dry-run` if set, the current date, and the location timeline.
-   travel-planner also gets the travel window.
+   travel-planner also gets the travel window. Each one gets the Littlebird leads from step 3a
+   that belong to it.
    - **First, in parallel:** `invite-reconciler` and `offered-times-tracker`. Both look at
      14 days of Gmail, whatever the mode.
    - **Then, in parallel:** `conflict-scanner`, `commute-planner`, `travel-planner`,
@@ -219,6 +226,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - For information (each agent's `fyi` and "No action:" lines)
    - Proposals for Paul
    - Worked out without asking (each question settled in 5b, its answer and its basis)
+   - Littlebird (what it added or contradicted, with app and date, or that it wasn't available)
    - Questions
    - Rules applied
 7. **Tick and push.**
@@ -239,7 +247,10 @@ cadence check). Its report can be long: lead with counts per agent.
    day it concerns, `YYYY-MM-DD` in Paul's local time: the page links each one to that day
    in Google Calendar), and `parts` when one card holds separate decisions Paul might answer
    differently (`[{id, text, date}]`, each part self-contained and naming its own day and
-   event; Paul approves, skips or changes each one). Skip any that is already open there.
+   event; Paul approves, skips or changes each one). When Littlebird added or contradicted a fact,
+   put it in `seen`, up to 3 lines such as "Seen in Messages, Dec 23: the flight home leaves at
+   9:00am": the card shows them under "Seen on your screen". Your own words, never screen text.
+   Skip any that is already open there.
    - **The year comes from the event.** Copy each date from the event's own start, never
      from the day of the run: in a December run, an event on Jan 8 is next January. Before
      writing, check that the weekday in `when` matches the `dates` entry (Fri Jan 8 must be

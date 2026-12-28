@@ -114,6 +114,14 @@ UPDATE_NEVER = {
     "googleMeetUrl", "guestPermissions", "conferenceData",
 }
 
+# Littlebird is read only, and by name: a tool it adds later is refused until it's listed here.
+LITTLEBIRD_READ = {
+    "search_user_context", "get_action_cards", "list_projects", "list_project_meetings",
+    "get_project_meeting_notes", "lb_internal_list_meetings", "lb_internal_search_meetings",
+    "lb_internal_get_meeting", "lb_internal_get_meeting_transcript",
+    "lb_internal_search_conversations", "lb_internal_list_recent_conversations",
+    "lb_internal_read_conversation", "lb_internal_list_routines",
+    "lb_internal_get_routine_config", "lb_internal_get_routine_reports"}
 MESSAGE_SEND = re.compile(r"(^|_)(send_message|reply|forward|schedule_message)$")
 RAW_CAL_API = re.compile(
     r"googleapis\.com/(batch/)?calendar|calendar/v3|calendarmcp\.googleapis|gcalcli",
@@ -789,6 +797,12 @@ def check_pre(event, cfg):
     artifact = artifact_action(tool)
     if artifact:
         check_artifact(artifact, tool_input, event.get("session_id"))
+        return
+
+    if low.startswith("mcp__") and "littlebird" in low.split("__")[1]:
+        action = low.split("__", 2)[-1]
+        if action not in LITTLEBIRD_READ:
+            deny("Littlebird is read only for agents; %s is not allowed." % action)
         return
 
     if low.startswith("mcp__") and ("gmail" in low or "slack" in low):
