@@ -81,8 +81,8 @@ cadence check). Its report can be long: lead with counts per agent.
    - Note which days have a mid-day zone change (a travel day).
    - Re-read the current time in today's zone (`tz.py now --zone <zone>`). Windows like "the
      next 48 hours" and "today" are measured in that zone.
-   - Any city that can't be resolved becomes a question. Treat that day as unknown and skip
-     time-of-day rules for it, rather than assuming Boston.
+   - A city `tz.py` doesn't know: work out its zone yourself (`references/timezones.md`,
+     "Working out a zone"). Never ask Paul, and never fall back to Boston.
 3b. **Apply Paul's decisions** before dispatching agents, so they see the result. The
    Calendar Decisions page (its URL is in guidance.md) keeps every proposal Paul has
    decided. Read its `items` collection with the ArtifactData tool. Items Paul decided wait
@@ -192,6 +192,23 @@ cadence check). Its report can be long: lead with counts per agent.
    commute-planner, then categorizer, then conflict-scanner. That way category colors land
    first and the Tomato conflict flags land last, on the final schedule.
 5. **Merge** each agent's final JSON block. Deduplicate actions and proposals.
+5b. **Answer the open questions yourself first.** Paul only sees what you tried and couldn't
+   answer. Save the page's whole `items` collection to a file (every status, every page of it),
+   then run `G untried --items <file> --first <IDs this run's items wait on>`. It lists up to 30
+   questions nobody has tried yet, the ones already on a card first, new ones and old backlog
+   alike. For each, follow the SOP's "Answer it yourself first" and do one of these:
+   - **You can answer it**, or its event is over, or nothing depends on it: `G settle <Q>
+     --answer "<answer>" --basis "<the email, event, rule or fact it rests on>"`. Agents read it
+     from `questions.md` and follow it. It isn't a rule and isn't Paul's word: never cite it as
+     his decision, and never use it in place of his Yes.
+   - **It takes Paul:** `G keep <Q> --checked "<what you looked at and what it said>"
+     --only-paul <preference|approval|private-fact>`. Only these can get a card.
+
+   When a question you settled has an open card (`card` in the output), close it: `status:
+   "applied"`, `applied.result` "Riley worked it out: <answer>", with `ifVersion` from your read.
+   Do the same with open `you` cards that only ask Paul to confirm or look up a fact: find it,
+   then close the card, or rewrite it to the decision that is left. In a dry run, only list the
+   answers. A failure here never stops the run.
 6. **Write the report** to `runs/<YYYY-MM-DD>-<mode>-<HHMM>.md` in the memory folder (local
    time; add `-dry-run` for a dry run), with these sections:
    - Changes made (drive-time moves first, each with "check childcare")
@@ -201,6 +218,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - Conflicts flagged (each event set to Tomato, and flags cleared)
    - For information (each agent's `fyi` and "No action:" lines)
    - Proposals for Paul
+   - Worked out without asking (each question settled in 5b, its answer and its basis)
    - Questions
    - Rules applied
 7. **Tick and push.**
@@ -293,7 +311,7 @@ cadence check). Its report can be long: lead with counts per agent.
      collection to a file, every status and every page of it, read after steps 3b and 3c
      (`db_list` with `as_file: true`; or write the documents out as JSON lines with `id` and
      `data`). Then run `G pick-cards --json --items <file> --first <IDs>` and write a card for
-     each question in `cards`, no others. `--first` is only the questions this run's items
+     each question in `cards`, no others. It never picks one that step 5b hasn't tried. `--first` is only the questions this run's items
      wait on, soonest date first. The script reads from the items which questions already
      have a card of their own, and puts the ones held in bundles next, open bundles before
      closed ones that left a question unanswered. The cap is 15 new
@@ -330,7 +348,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - Proposals, one line each.
    - For information, one line each, nothing to do.
    - **Questions**: the ones carded this run, after the push, numbered with their IDs (`Q7`),
-     each with its default in brackets, then one line with how many are waiting and how many
+     each with its default in brackets, then one line with how many you answered yourself and one with how many are waiting and how many
      bundled cards were closed. In a dry
      run, list what `G pick-cards` would pick.
 
@@ -357,6 +375,7 @@ end of the conversation. The session stays guarded, so the same guardrails apply
 - Delete anything except an away Evening Routine night Paul said Yes to on its card (step 3b),
   invite anyone except Callie on qualifying travel, decline, answer maybe, or
   message anyone. Accept only what Paul said Yes to on its card (step 3b).
-  The hook enforces this. If a call is denied, the answer is a question, not a workaround.
+  The hook enforces this. If a call is denied, put it on a card or in the report, never a workaround.
+- Ask Paul something you haven't tried to answer (SOP, "Answer it yourself first").
 - Re-ask a question that's already open. `guidance.py ask` deduplicates, and the report
   shows how many times each one has come up.

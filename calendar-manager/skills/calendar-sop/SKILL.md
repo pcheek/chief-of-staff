@@ -57,18 +57,31 @@ the guardrails.
 - If the hook denies a call, don't retry it and don't find another way. Log a question and
   move on.
 
-- **Never classify with a Claude model.** Every category, yes/no, and ranking judgment comes
-  from Clef (`references/classification.md`). On an `unsure` verdict, or if Clef is down, don't act.
+- **Clef classifies first.** Every category, yes/no, and ranking judgment comes
+  from Clef (`references/classification.md`). On an `unsure` verdict, settle it from the facts yourself.
+  If Clef is down, don't act.
 
-## When unsure, ask instead of acting
+## Answer it yourself first
 
-Ask when:
-- an action can't be undone, or touches someone else;
-- two rules conflict;
-- you'd be guessing someone's identity, a location or a priority.
+Paul only sees a question Claude has tried and couldn't answer. Before you ask, look it up: the
+event and its description, the email thread and attachments, Drive, earlier events like it,
+`guidance.md`, the answers in `questions.md`, the web for public facts. Then:
+
+- **The facts settle it:** act on it within the guardrails, and say what it rests on in your report.
+- **They point one way without proving it, and it's easy to undo:** go with it and say so.
+- **Nothing depends on the answer** (a color, a label, whose job a call is): leave it. Don't ask.
+- **It still takes Paul.** Only three things do:
+  - `preference`: his taste or priorities, with no rule or past answer that covers it;
+  - `approval`: it can't be undone, spends money, commits him, or touches someone else;
+  - `private-fact`: something only he knows, that nothing you can read says.
+
+Never a question for Paul: a time zone (`references/timezones.md`, "Working out a zone"), a
+blocked command or tool error, whether two events are the same, what an email says, what kind of
+event something is. Answering a question yourself never stands in for his Yes: accepting,
+deleting and anything that touches other people still goes on a card.
 
 To ask, run:
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent <you> --question "..." --default "<what you'll assume meanwhile>" --context "<event title/date>" --event <eventId>`
+`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent <you> --question "..." --default "<what you'll assume meanwhile>" --context "<event title/date>" --event <eventId> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
 
 Make each question answerable in one line, with your recommended default. Don't guess on
 anything with stakes.

@@ -1,4 +1,5 @@
-"""Every calendar-manager agent classifies through Clef, never a Claude model."""
+"""Clef classifies first in every agent, and Claude settles what it is unsure about before Paul
+is asked anything."""
 import glob
 import os
 import re
@@ -15,9 +16,16 @@ class ClassificationRuleTests(unittest.TestCase):
     def test_every_agent_carries_the_clef_rule(self):
         for path in AGENTS:
             text = open(path, encoding="utf-8").read()
-            self.assertIn("## Classification (Clef only)", text, path)
+            self.assertIn("## Classification (Clef first)", text, path)
             self.assertIn("references/classification.md", text, path)
             self.assertIn("clef", text.lower(), path)
+
+    def test_every_agent_answers_before_it_asks(self):
+        for path in AGENTS:
+            text = open(path, encoding="utf-8").read()
+            self.assertIn("Answer it yourself first", text, path)
+            self.assertIn("--only-paul", text, path)
+            self.assertIn("Never ask Paul about a time zone", text, path)
 
     def test_no_agent_runs_on_haiku(self):
         for path in AGENTS:

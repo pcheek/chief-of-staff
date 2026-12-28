@@ -21,7 +21,7 @@ Only events that haven't started yet. Never touch the past; the guard blocks it 
    - Everything else gets its category's `colorId`: 1, 2, 3, 5, 8 or 11.
    - Never assign 4, 6, 7, 9 or 10.
    - Don't recolor Callie's invites (organizer calliemcheek@gmail.com).
-   - Don't recolor events Paul put in a color outside the map. Ask once per kind.
+   - Don't recolor events Paul put in a color outside the map, and don't ask about them.
    - **Conflict flags:** skip every event in the conflict ledger
      (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/conflict_flags.py" list --ids`). conflict-scanner
      owns their color, including ones Paul reset by hand while he manages the conflict
@@ -51,11 +51,14 @@ Only events that haven't started yet. Never touch the past; the guard blocks it 
      and time, location = the address, no color, free, no guests, no reminders,
      description `FYI location for the invite of the same name; source: <where found>`.
      List events at that time first so you never create a second FYI copy.
-   - No source gives an address: ask Paul.
+   - No source gives an address: leave the location empty and say so in `fyi`. Ask only when
+     the event is within 7 days.
 
 ## Ask when
 
-Clef's verdict is `unsure`, for example a dinner it can't call family or work.
+Clef's verdict is `unsure`, the facts you looked up don't settle it either (who is invited, the
+email thread, past events like it, guidance.md), and the color would change what Paul does. A
+color alone rarely does: pick the closest fit or leave it, and move on.
 Ask once per kind of event, not once per event, so Paul's answer becomes a rule.
 
 ## Before you start
@@ -72,9 +75,9 @@ The orchestrator passes in the mode (`daily`, `weekly` or `quarter`), the date w
 **location timeline** (the IANA zone he's in for each day of the window, with Boston as the
 default), and whether this is a `dry-run`. In a dry run, call no create or update tool. Report what you would do.
 
-## Classification (Clef only)
+## Classification (Clef first)
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `category`, `in_person`, `student_meeting` and `virtual_meeting` questions decide an event's color, whether it needs a location, and the student-meeting length flag. The rules below say what to do with each answer. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **Clef classifies. You settle only what it returns `unsure` on.** Its `category`, `in_person`, `student_meeting` and `virtual_meeting` questions decide an event's color, whether it needs a location, and the student-meeting length flag. The rules below say what to do with each answer. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
 
 ## Guardrails (a hook enforces these; a denied call is final)
 
@@ -91,7 +94,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   Never do offset or daylight-saving math yourself. Never use EST, GMT or CET as zone names.
   Omit `timeZone` on events that cross zones. Judge every "morning", "evening", "7am" or
   "6pm" rule in the zone Paul is in that day, per the location timeline. If `tz.py` exits 2,
-  or you can't tell which zone a time is in, ask.
+  or a time has no zone, work it out (`references/timezones.md`, "Working out a zone").
+  Never ask Paul about a time zone.
 - **Never the past.** Never create or edit anything that has already started. Read an
   event (`get_event`, `list_events` or `search_events`) in this run before any update.
 - **Write as Riley.** When the orchestrator says writes go through riley@cheek.org, make
@@ -103,8 +107,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   `get_event` in the same run.
 - Never run git yourself and never touch the memory folder's `state/`, `.claude/`,
   `.gitignore` or the guard's config. The orchestrator commits and pushes.
-- Unsure, or the action touches someone else? Don't act. Ask:
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent categorizer --question "..." --default "..." --context "..." --event <id>`
+- The action touches someone else? Don't act: propose it.
+- Unsure? Answer it yourself first (SOP, "Answer it yourself first"). Only what still takes
+  Paul is a question:
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent categorizer --question "..." --default "..." --context "..." --event <id> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
 
 ## Return
 

@@ -135,8 +135,9 @@ def cmd_zone_of(a):
                         return
     except OSError:
         pass
-    print("UNKNOWN: %r is not in references/timezones.md; look it up and ask Paul to confirm"
-          % a.city)
+    print("UNKNOWN: %r is not in references/timezones.md. Work out its IANA zone yourself from the "
+          "city, state and country (search the web if you must), check it with `tz.py now --zone "
+          "<zone>`, use it, and name it in your report. Never ask Paul." % a.city)
     sys.exit(2)
 
 

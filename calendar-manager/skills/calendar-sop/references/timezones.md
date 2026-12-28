@@ -16,8 +16,29 @@ His location timeline comes from the calendar, checked in this order:
    zone after it.
 3. **Otherwise**, home: America/New_York.
 
-If two sources disagree, or a city isn't in the table below, ask Paul. Don't guess. A wrong
-zone moves every event that day.
+If two sources disagree, the one with a confirmation behind it wins (a ticket, a booking), then
+the most recent. A wrong zone moves every event that day, so check, but never ask Paul.
+
+## Working out a zone
+
+Paul never gets a time zone question. `guidance.py ask` refuses one, and the guard refuses a
+card that asks one.
+
+- **A city that isn't in the table.** You know where it is, or can look it up. Use its IANA zone,
+  check it with `tz.py now --zone <zone>`, and name the city and zone in your report so the table
+  can grow. When two places share a name, the event, the airport or the client says which.
+- **A time written with no zone**, in this order:
+  1. The zone of the times it answers. A reply that picks "1-1.30" from a list given in ET means ET.
+  2. The zone of the place, for anything in person.
+  3. The zone of the person who wrote it, from their signature, company or calendar.
+  4. The zone Paul is in that day.
+- **An event stored in the wrong zone** (a 5:15am session that is plainly 8:15am in Napa): the
+  agenda, the venue and the invite email say which is right. Report the right local time.
+- **A wall time that doesn't exist or happens twice** (`tz.py` exits 2): read the source again. An
+  offset, a UTC time or the other end of the event settles it. If nothing does, leave the event
+  alone and say so in your report.
+- **Two readings still open?** Use the likelier one and write both zones where Paul will see the
+  time (`1:00pm ET, 6:00pm UK`), so a wrong one shows at a glance.
 
 ## Rules
 
@@ -30,7 +51,7 @@ zone moves every event that day.
   both offsets, so leave it out. Use `timeZone` only when start and end are in the same zone.
 - **DST is real.** The US and Europe change clocks on different weekends, and the Southern
   Hemisphere changes in the opposite direction. `tz.py` exits 2 when a wall time doesn't
-  exist or happens twice. Treat that as a question, not a guess.
+  exist or happens twice. See "Working out a zone".
 - **Personal rules follow Paul, in his local zone.** Deep work first thing, lunch, back-to-back
   meetings, no orphan gaps, and the no-meetings-before-7am / after-8pm comfort window all
   apply in wherever he is that day.
@@ -56,7 +77,7 @@ zone moves every event that day.
   2. The zone the scheduler wrote on Paul's behalf.
   3. The zone Paul was in when the message was sent, per the location timeline.
 
-  If none of those settles it, ask.
+  If none of those settles it, see "Working out a zone".
 - **Reports to Paul** show times in his zone that day with Boston in parentheses:
   `tz.py show <iso> --local <zone>` gives `Tue Nov 3, 2:00pm GMT (9:00am Boston)`.
 - **Searching a day.** Query a local day with `tz.py day-window --date D --zone Z`. Never
@@ -64,16 +85,16 @@ zone moves every event that day.
 
 ## Common cities
 
-`tz.py zone-of` reads this table. Add a row (city names comma-separated) when Paul confirms a
+`tz.py zone-of` reads this table. Add a row (city names comma-separated) for each
 new place. The promote-guidance PR is how it grows.
 
 | City | IANA zone |
 |---|---|
-| Boston, Cambridge, MIT, Babson, Wellesley, New York, NYC, Washington, DC, Philadelphia, Miami, Atlanta, Toronto | America/New_York |
-| Chicago, Austin, Dallas, Houston, Minneapolis | America/Chicago |
+| Boston, Cambridge, MIT, Babson, Wellesley, New York, NYC, Washington, DC, Philadelphia, Pittsburgh, Newark, Miami, Orlando, Stuart, Jupiter, Atlanta, Toronto | America/New_York |
+| Chicago, New Orleans, Austin, Dallas, Houston, Minneapolis | America/Chicago |
 | Denver, Boulder, Salt Lake City, Santa Fe, Albuquerque, ABQ, Tamaya | America/Denver |
 | Phoenix | America/Phoenix |
-| San Francisco, SF, Palo Alto, Los Angeles, LA, Seattle, Portland OR | America/Los_Angeles |
+| San Francisco, SF, Palo Alto, Napa, St. Helena, Los Angeles, LA, Laguna Beach, San Diego, Las Vegas, Seattle, Portland OR | America/Los_Angeles |
 | Honolulu | Pacific/Honolulu |
 | London | Europe/London |
 | Aberdeen, Edinburgh, Glasgow | Europe/London |
@@ -86,6 +107,7 @@ new place. The promote-guidance PR is how it grows.
 | Rome, Milan | Europe/Rome |
 | Zurich, Geneva | Europe/Zurich |
 | Copenhagen | Europe/Copenhagen |
+| Oslo, Bergen | Europe/Oslo |
 | Stockholm | Europe/Stockholm |
 | Helsinki | Europe/Helsinki |
 | Athens | Europe/Athens |

@@ -1,6 +1,6 @@
-# Classification is Clef only
+# Clef classifies first, Claude settles what it can't
 
-**No Claude or Anthropic model classifies anything in calendar-manager.** Every yes/no, category, and ranking judgment is made by Cloudflare's Clef decision model through `scripts/clef_ask.py`. The agents retrieve (calendar, Gmail, Drive), extract (times, addresses, confirmation codes), do arithmetic, build calendar calls, and write. When one of them needs to know *what kind of thing this is* or *whether it is true*, it asks Clef and acts on the answer. It never settles the question itself, and a Clef answer it dislikes is not overridden.
+Every yes/no, category, and ranking judgment is made by Cloudflare's Clef decision model through `scripts/clef_ask.py`. The agents retrieve (calendar, Gmail, Drive), extract (times, addresses, confirmation codes), do arithmetic, build calendar calls, and write. When one of them needs to know *what kind of thing this is* or *whether it is true*, it asks Clef and acts on the answer. A decisive Clef answer is never overridden. When Clef is `unsure`, Claude settles it from the facts (Paul, Dec 27: Claude answers first, he sees only what is left).
 
 ## How to ask
 
@@ -13,9 +13,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/clef_ask.py" --json '{"items":[{"id":"<ev
 - Write every apostrophe inside the JSON as `'` (valid JSON), so the single-quoted argument never breaks. Keep `state` short: the title, times, location, a description under 1,500 characters, the guest count and the organizer's domain. Never send a private event's details; send the title `Private event`, the times, the guest count and the all-day flag, and still ask the `category` question: a private event is classified from what is left, never skipped. With so little to go on Clef will often answer `unsure` or `other`, and that is fine (leave it alone).
 - `type` is `noul` (yes/no), `choice` (pick one; needs `criteria`, an object of option to meaning) or `score` (ordered levels in `criteria`, lowest first). 1 to 64 questions per item, every item in one call.
 - The answers print as JSON. Per question: `noul` gives `p` and a `verdict` of `yes`, `no` or `unsure`; `choice` gives the top choice, `top_p`, and a `verdict` that is the choice or `unsure`. The script asks the larger Clef model about any gray answer before it returns.
-- **Act only on a decisive verdict.** A `yes`, a `no`, or a named choice. On `unsure`, do not decide it: leave the event or note alone, and ask Paul once per kind of thing with `guidance.py ask` (default: leave it alone).
+- **Act on a decisive verdict.** A `yes`, a `no`, or a named choice.
+- **On `unsure`, look it up and settle it yourself.** Read what Clef didn't have: the email thread, the guest list, earlier events like it, guidance.md, questions.md. If the facts point one way, act on that and say why in your report. If they don't and nothing depends on it (a color, a label), leave it alone without asking. Ask Paul only what the SOP's "Answer it yourself first" leaves him. An unsure verdict never clears anything that needs his Yes.
 - **Never write a verdict, probability or Clef's wording into an event.** The event's description names the facts and the source, as the formats file says.
-- If the command exits 3 (no `CLOUDFLARE_ACCOUNT_ID`) or 4 (Clef failed, or its network secret is missing), **stop and return `"error": "Clef unavailable: <message>"` with no actions.** Never fall back to your own judgment. The orchestrator already stopped the run if Clef was down at the start; this covers a failure mid-run.
+- If the command exits 3 (no `CLOUDFLARE_ACCOUNT_ID`) or 4 (Clef failed, or its network secret is missing), **stop and return `"error": "Clef unavailable: <message>"` with no actions.** Clef being down is not `unsure`: never classify a whole run yourself. The orchestrator already stopped the run if Clef was down at the start; this covers a failure mid-run.
 - A question can carry a stricter bar for a risky action: `"accept": {"<q>": {"yes_min": 0.95, "no_max": 0.05}}` on the item.
 
 ## Question bank

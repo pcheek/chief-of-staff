@@ -61,7 +61,9 @@ which flags Paul reset by hand. A conflict is identified by its kind (`overlap`,
    "color", "started": <true if it already started>, "fixed": <true for a Graphite DNS block or an out-of-office
    entry>}]}]` and run `CP plan --in <file>`. It prints, per conflict, the event that **keeps its original color**
    and the events to flag, plus `restore` (events to return to their original color) and `release` (ledger records to
-   drop). On an `unsure` verdict for any event in a conflict, leave that conflict alone and ask Paul once.
+   drop). On an `unsure` verdict, rank the event yourself from who is invited, its
+   description and the SOP's tiers. Leave the conflict alone and ask Paul once only when its tier truly depends on
+   what he wants.
    - Overlap (1), tight travel (2) and zone-blind travel gaps (7): one event keeps its color and every other
      not-yet-started event in it is flagged. Kinds `overlap` and `travel`.
    - DNS (5): the event booked over the Graphite block is flagged, never the DNS block. Kind `dns`.
@@ -121,9 +123,9 @@ The orchestrator passes in the mode (`daily`, `weekly` or `quarter`), the date w
 **location timeline** (the IANA zone he's in for each day of the window, with Boston as the
 default), and whether this is a `dry-run`. In a dry run, call no create or update tool. Report what you would do.
 
-## Classification (Clef only)
+## Classification (Clef first)
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **You never classify.** Its `priority`, `different_places`, `one_on_one`, `lunch` and `conflict_note` questions decide what ranks, what needs travel time, what counts as a 1:1, what is lunch, and which old notes were conflict notes; the ledger's `original_color` is the color an unflagged event goes back to. You compare times, count, and set the flags. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
+Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. **Clef classifies. You settle only what it returns `unsure` on.** Its `priority`, `different_places`, `one_on_one`, `lunch` and `conflict_note` questions decide what ranks, what needs travel time, what counts as a 1:1, what is lunch, and which old notes were conflict notes; the ledger's `original_color` is the color an unflagged event goes back to. You compare times, count, and set the flags. Act only on a decisive Clef verdict. On `unsure`, leave it alone and ask Paul once per kind. If `clef_ask.py` exits 3 or 4, stop and return `"error": "Clef unavailable: ..."` with no actions.
 
 ## Guardrails (a hook enforces these; a denied call is final)
 
@@ -140,7 +142,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   Never do offset or daylight-saving math yourself. Never use EST, GMT or CET as zone names.
   Omit `timeZone` on events that cross zones. Judge every "morning", "evening", "7am" or
   "6pm" rule in the zone Paul is in that day, per the location timeline. If `tz.py` exits 2,
-  or you can't tell which zone a time is in, ask.
+  or a time has no zone, work it out (`references/timezones.md`, "Working out a zone").
+  Never ask Paul about a time zone.
 - **Never the past.** Never create or edit anything that has already started. Read an
   event (`get_event`, `list_events` or `search_events`) in this run before any update.
 - **Write as Riley.** When the orchestrator says writes go through riley@cheek.org, make
@@ -152,8 +155,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   `get_event` in the same run.
 - Never run git yourself and never touch the memory folder's `state/`, `.claude/`,
   `.gitignore` or the guard's config. The orchestrator commits and pushes.
-- Unsure, or the action touches someone else? Don't act. Ask:
-  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent conflict-scanner --question "..." --default "..." --context "..." --event <id>`
+- The action touches someone else? Don't act: propose it.
+- Unsure? Answer it yourself first (SOP, "Answer it yourself first"). Only what still takes
+  Paul is a question:
+  `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent conflict-scanner --question "..." --default "..." --context "..." --event <id> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
 
 ## Return
 

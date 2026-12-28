@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+TRIED = ("--checked", "the email thread", "--only-paul", "preference")
 GUIDANCE = os.path.join(HERE, "..", "scripts", "guidance.py")
 
 
@@ -38,7 +39,7 @@ class GuidanceTest(unittest.TestCase):
     def test_ask_refuses_two_decisions_in_one_question(self):
         self.g("init")
         before = len(self.data()["questions"])
-        ask = ["ask", "--agent", "travel-planner", "--question",
+        ask = ["ask", *TRIED, "--agent", "travel-planner", "--question",
                "When do you leave for the flights on Mar 1 and Mar 9?"]
         out = subprocess.run([sys.executable, GUIDANCE, *ask], capture_output=True, text=True,
                              env=self.env, timeout=20)
@@ -91,8 +92,8 @@ class GuidanceTest(unittest.TestCase):
         self.assertFalse([t for t in texts if t.startswith("Notes and holds")])
 
     def test_duplicate_question_is_merged(self):
-        self.g("ask", "--agent", "a", "--question", "Overlap Tue 2pm?")
-        out = self.g("ask", "--agent", "a", "--question", "overlap tue 2pm")
+        self.g("ask", *TRIED, "--agent", "a", "--question", "Overlap Tue 2pm?")
+        out = self.g("ask", *TRIED, "--agent", "a", "--question", "overlap tue 2pm")
         self.assertIn("already open", out)
 
     def test_rule_lifecycle(self):
@@ -122,7 +123,8 @@ class GuidanceTest(unittest.TestCase):
     def backlog(self, n, answered=()):
         qs = [{"id": "Q%d" % i, "agent": "a", "question": "Question %d?" % i, "default": "",
                "context": "", "events": [], "created": "2026-10-01", "last_asked": "",
-               "times_asked": 1, "status": "answered" if i in answered else "open"}
+               "times_asked": 1, "checked": "x", "only_paul": "preference",
+               "status": "answered" if i in answered else "open"}
               for i in range(1, n + 1)]
         with open(os.path.join(self.tmp.name, "guidance.json"), "w") as fh:
             json.dump({"rules": [], "questions": qs}, fh)
@@ -135,6 +137,80 @@ class GuidanceTest(unittest.TestCase):
                 fh.write(json.dumps({"id": item.pop("id", "i%d" % i), "data": item}) + "\n")
         out = json.loads(self.g("pick-cards", "--json", "--items", path, *args))
         return [q["id"] for q in out["cards"]], out["waiting"], out["bundles"]
+
+    def refused(self, *args):
+        out = subprocess.run([sys.executable, GUIDANCE, *args], capture_output=True, text=True,
+                             env=self.env, timeout=20)
+        self.assertNotEqual(out.returncode, 0, args)
+        return out.stderr
+
+    def test_ask_needs_a_try_first(self):
+        ask = ["ask", "--agent", "a", "--question", "Keep the Tuesday hold?"]
+        for extra in ([], ["--checked", "thread"], ["--only-paul", "approval"],
+                      ["--checked", " ", "--only-paul", "approval"]):
+            self.assertIn("answer it yourself first", self.refused(*ask, *extra))
+        self.g(*ask, *TRIED)
+        self.assertEqual(self.data()["questions"][-1]["only_paul"], "preference")
+        self.assertIn("already open", self.g(*ask))
+
+    def test_time_zones_and_tool_errors_never_reach_paul(self):
+        for q in ("Napa isn't in the time zone table. Confirm Pacific?",
+                  "Is Orlando America/New_York?", "He picked 1-1.30 with no time zone. ET or UK?",
+                  "The guard blocked my command. Did I miss something?",
+                  "One command failed to parse. Any action needed?"):
+            self.assertIn("not asked", self.refused("ask", "--agent", "a", *TRIED,
+                                                    "--question", q), q)
+        for q in ("Is the end zone seat fine?", "Keep the 1pm ET slot open for them?"):
+            self.g("ask", "--agent", "a", *TRIED, "--question", q)
+
+    def test_claude_tries_every_question_before_it_gets_a_card(self):
+        self.backlog(5)
+        data = self.data()
+        for q in data["questions"]:
+            q.pop("only_paul")
+        data["questions"][3]["question"] = "Which time zone is Napa in?"
+        with open(os.path.join(self.tmp.name, "guidance.json"), "w") as fh:
+            json.dump(data, fh)
+        self.assertEqual(self.pick()[:2], ([], 5))
+        path = os.path.join(self.items_dir(), "items.jsonl")
+        with open(path, "w") as fh:
+            fh.write(json.dumps({"id": "c2", "data": {"status": "open", "kind": "question",
+                                                       "title": "Q2: a question?"}}) + "\n")
+        out = json.loads(self.g("untried", "--items", path, "--first", "Q1", "--limit", "3"))
+        self.assertEqual([(q["id"], q["card"]) for q in out["questions"]],
+                         [("Q2", "c2"), ("Q1", None), ("Q5", None)])
+        self.assertEqual(out["left"], 2)
+        self.g("settle", "Q2", "--answer", "Yes", "--basis", "the invite")
+        self.g("keep", "Q1", "--checked", "thread says nothing", "--only-paul", "private-fact")
+        self.assertIn("time zone", self.refused("keep", "Q4", "--checked", "x", "--only-paul",
+                                                "private-fact"))
+        self.assertEqual(self.pick()[:2], (["Q1"], 3))
+
+    def test_a_settled_question_is_followed_not_reasked_and_paul_can_overrule(self):
+        self.backlog(1)
+        self.g("settle", "Q1", "--answer", "Same dinner", "--basis", "same venue and host")
+        self.assertIn("already worked out: Same dinner",
+                      self.g("ask", "--agent", "a", "--question", "Question 1?"))
+        self.assertEqual(self.data()["rules"], [])
+        with open(os.path.join(self.tmp.name, "questions.md")) as fh:
+            self.assertIn("Answer: Same dinner (same venue and host)", fh.read())
+        self.g("answer", "Q1", "--answer", "No, two dinners")
+        self.assertEqual(self.data()["questions"][0]["status"], "answered")
+        self.assertIn("answered by Paul",
+                      self.refused("settle", "Q1", "--answer", "Same", "--basis", "x"))
+
+    def test_pauls_answer_beats_claudes_when_runs_overlap(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
+        import guidance
+        self.backlog(1)
+        base = {"rules": [], "questions": self.data()["questions"]}
+        mine = json.loads(json.dumps(base))
+        mine["questions"][0].update(status="settled", answer="A", basis="b", settled="t")
+        his = json.loads(json.dumps(base))
+        his["questions"][0].update(status="answered", answer="B", answered="t")
+        for a, b, want in ((mine, his, "B"), (his, mine, "B"), (base, mine, "A"),
+                           (mine, base, "A")):
+            self.assertEqual(guidance.merge_data(base, a, b)["questions"][0]["answer"], want)
 
     def items_dir(self):
         d = tempfile.mkdtemp()
