@@ -351,12 +351,54 @@ class GuardTest(unittest.TestCase):
         self.guard_session()
         self.assertEqual(self.pre(CAL + "create_event", "not a dict"), "deny")
 
-    def test_outbound_messages_denied_drafts_allowed(self):
+    def test_outbound_messages_denied(self):
         self.guard_session()
         self.assertEqual(self.pre("mcp__Gmail__send_message", {"to": "a@b.c"}), "deny")
         self.assertEqual(self.pre("mcp__Gmail__reply", {}), "deny")
         self.assertEqual(self.pre("mcp__Slack__slack_send_message", {}), "deny")
-        self.assertEqual(self.pre("mcp__Gmail__create_draft", {}), "allow")
+
+    DRAFT = {"to": ["dana@example.com"], "subject": "Re: Demo", "body": "Tue 1:00pm ET works.",
+             "replyToMessageId": "m1"}
+
+    def draft(self, **over):
+        return self.pre("mcp__Gmail__create_draft", dict(self.DRAFT, **over))
+
+    def test_a_draft_needs_pauls_yes_and_the_words_he_saw(self):
+        yes = {"kind": "calendar", "status": "queued", "choice": {"action": "do"},
+               "draft": self.DRAFT}
+        self.guard_session()
+        self.assertEqual(self.draft(), "deny")
+        self.read_card(yes)
+        self.assertEqual(self.draft(), "allow")
+        self.assertEqual(self.draft(body="Tue 1:00pm\nET  works. "), "allow")
+        for over in ({"body": "Wed works."}, {"to": ["sam@example.com"]}, {"subject": "Hi"},
+                     {"cc": ["sam@example.com"]}, {"bcc": ["sam@example.com"]},
+                     {"replyToMessageId": "m2"}, {"htmlBody": "<b>Hi</b>"}):
+            self.assertEqual(self.draft(**over), "deny", over)
+        for item in (dict(yes, status="open", choice=None), dict(yes, choice={"action": "ignore"}),
+                     dict(yes, status="applied"), dict(yes, kind="you")):
+            self.read_card(item)
+            self.assertEqual(self.draft(), "deny", item)
+
+    def test_a_draft_on_the_option_he_picked(self):
+        card = {"kind": "calendar", "status": "queued", "options": [
+            {"id": "a", "text": "One", "draft": self.DRAFT}, {"id": "b", "text": "Leave it"}]}
+        self.guard_session()
+        self.read_card(dict(card, choice={"action": "do", "option": "a"}))
+        self.assertEqual(self.draft(), "allow")
+        self.read_card(dict(card, choice={"action": "do", "option": "b"}))
+        self.assertEqual(self.draft(), "deny")
+
+    def test_a_change_frees_new_text_but_not_an_approved_message(self):
+        card = {"kind": "calendar", "status": "queued", "parts": [
+            {"id": "a", "text": "One", "draft": self.DRAFT}, {"id": "b", "text": "Two"}],
+            "choice": {"action": "parts", "parts": [
+                {"id": "a", "action": "do"}, {"id": "b", "action": "change", "note": "Say 3pm"}]}}
+        self.guard_session()
+        self.read_card(card)
+        self.assertEqual(self.draft(), "allow")
+        self.assertEqual(self.draft(body="Else"), "deny")
+        self.assertEqual(self.draft(to=["sam@example.com"], body="3pm works."), "allow")
 
     def test_littlebird_is_read_only(self):
         self.guard_session()

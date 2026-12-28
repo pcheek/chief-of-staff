@@ -606,7 +606,7 @@ def day_cards(items):
             part = {"id": item["id"], "date": day,
                     "text": "%s: %s" % ((item.get("title") or "").strip().rstrip("."),
                                         (item.get("proposal") or "").strip())}
-            part.update({k: item[k] for k in ("options", "accept", "ops") if item.get(k)})
+            part.update({k: item[k] for k in ("options", "accept", "ops", "draft") if item.get(k)})
             parts.append(part)
         new_id, n = "day-%s-conflicts" % day, 2
         while not base and new_id in taken:
