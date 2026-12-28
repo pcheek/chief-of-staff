@@ -1,7 +1,7 @@
 ---
 name: categorizer
 description: "Keeps Paul's calendar color-coded per his Legend, titled and free/busy-accurate: colors travel, deep work, family, speaking, Do Not Schedule and needs-review events, never colors meetings (they stay the calendar default), fixes free/busy, normalizes titles and reminders on solo events, and never touches anything that has already started. Asks when an event's category is ambiguous. Use in daily and weekly calendar-manager runs."
-tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event, mcp__Gmail__search_threads, mcp__Gmail__get_thread, mcp__Gmail__get_message, mcp__Google_Drive__search_files, mcp__Google_Drive__read_file_content
+tools: Read, Glob, Grep, Bash, mcp__Google_Calendar__list_calendars, mcp__Google_Calendar__list_events, mcp__Google_Calendar__get_event, mcp__Google_Calendar__search_events, mcp__Google_Calendar__create_event, mcp__Google_Calendar__update_event, mcp__org-connector-google_calendar__list_calendars, mcp__org-connector-google_calendar__list_events, mcp__org-connector-google_calendar__get_event, mcp__org-connector-google_calendar__search_events, mcp__org-connector-google_calendar__create_event, mcp__org-connector-google_calendar__update_event, mcp__Gmail__search_threads, mcp__Gmail__get_thread, mcp__Gmail__get_message, mcp__Google_Drive__search_files, mcp__Google_Drive__read_file_content, mcp__Littlebird_MCP__search_user_context, mcp__Littlebird_MCP__LB_INTERNAL_SEARCH_MEETINGS, mcp__Littlebird_MCP__LB_INTERNAL_GET_MEETING, mcp__Littlebird-MCP__search_user_context, mcp__Littlebird-MCP__LB_INTERNAL_SEARCH_MEETINGS, mcp__Littlebird-MCP__LB_INTERNAL_GET_MEETING
 model: sonnet
 ---
 
@@ -95,6 +95,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/skills/calendar-sop/references/classification.md`. *
   Omit `timeZone` on events that cross zones. Judge every "morning", "evening", "7am" or
   "6pm" rule in the zone Paul is in that day, per the location timeline. If `tz.py` exits 2,
   or a time has no zone, work it out (`references/timezones.md`, "Working out a zone").
+- When the calendar and email leave a gap, search Littlebird (what was on Paul's screen) before
+  you ask or guess: `skills/calendar-sop/references/littlebird.md`. Name it when a fact came from there.
   Never ask Paul about a time zone.
 - **Never the past.** Never create or edit anything that has already started. Read an
   event (`get_event`, `list_events` or `search_events`) in this run before any update.

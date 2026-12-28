@@ -83,26 +83,44 @@ cadence check). Its report can be long: lead with counts per agent.
      next 48 hours" and "today" are measured in that zone.
    - A city `tz.py` doesn't know: work out its zone yourself (`references/timezones.md`,
      "Working out a zone"). Never ask Paul, and never fall back to Boston.
+3a. **Check Littlebird**, every run (`skills/calendar-sop/references/littlebird.md`). One search,
+   from the last run's date to now: trips, bookings, times agreed or changed, cancellations. Then
+   one for each trip in the next 14 days that has no confirmation in Gmail. Compare what it shows
+   with the calendar and pass each lead, with its app and date, to the agent that owns it. A time
+   or place that disagrees with the calendar always reaches the report. If the tools aren't there,
+   say so in the report and carry on.
 3b. **Apply Paul's decisions** before dispatching agents, so they see the result. The
    Calendar Decisions page (its URL is in guidance.md) keeps every proposal Paul has
    decided. Read its `items` collection with the ArtifactData tool. Items Paul decided wait
    as `status: "queued"` with `choice.action` `do` (as proposed), `revise` (do what
    `choice.note` says instead) or `parts`: Paul decided each part of the card on its own,
    and `choice.parts` lists them as `{text, action, note}`. Apply each part by its own
-   action: `do` is that part as written (on a `you` card, Paul handles it: nothing for
-   Riley), `skip` is nothing, `change` is `note` instead of that part. On an item with
+   action: `do` is that part as written, `skip` is nothing, `change` is `note` instead of that part. On an item with
    `options`, `do` carries `choice.option` (the id Paul picked) and `choice.optionText`:
-   do that option and nothing from the others (on a `you` item, Paul handles it, so
-   record the pick and change nothing). A part with its own `options` works the same way: its
+   do that option and nothing from the others. A part with its own `options` works the same way: its
    entry in `choice.parts` carries `option` and `optionText`. Apply them within the guardrails, through the same tools
    and agents as any other change (working locations through `calendar_call.py create
    --working-location`, out-of-office through `presence.py ooo`).
-   - **Do what you can, hand back the rest.** Split an instruction into its parts. Do every
-     part the guardrails allow. A part only Paul can do (message or notify someone,
-     decline, answer maybe, book) becomes a new `kind: "you"` item saying exactly what to do. A part that is
-     already true (the meeting is already declined, the block already exists) counts as done.
-     Then mark the item `applied`, with `applied.result` naming what changed and what went
-     back to Paul. Mark it `failed` only when no part of it could be done.
+   - **Do all of it, and never hand it back.** Split an instruction into its parts and do every
+     part the guardrails allow. A part that means writing to someone is a Gmail draft (next
+     bullet). A part that is already true (the meeting is already declined, the block already
+     exists) counts as done. A part you can't do at all (book a flight, RSVP from another
+     account) is one line in `applied.result` and the run report, never a new card. Then mark
+     the item `applied`, with `applied.result` naming what changed, or `failed` when no part of
+     it could be done.
+   - **Save a draft Paul said Yes to.** Only when the item, the part he said Yes to or the option
+     he picked carries `draft: {to, cc, subject, body, replyToMessageId}`. You do this yourself,
+     never an agent, while the item is still `queued` or `running`:
+     1. Read the item with `db_get` (`items/<id>`). Then check `list_drafts` for one to the same
+        people with the same subject: when it is already there, count it as done.
+     2. Call `create_draft` from Paul's own Gmail connector with exactly those fields, word for
+        word, as plain text. The guard refuses any other text.
+     3. Set `applied.result` "Draft saved in Gmail for you to send" and put the draft's `viewUrl`
+        in `applied.draft_urls` (a list).
+
+     Never send it. When Paul asked for a change instead (`revise`, or `change` on a part), write
+     his version yourself, save that as the draft, and say in the result what you changed. With no
+     Gmail connector, mark the item `failed` and say so.
    - **Accept an invite Paul said Yes to.** Only when the item, the part he said Yes to or the
      option he picked carries `accept: {eventId, title, start}`. You do this yourself, never an
      agent, one invite at a time, while the item is still `queued` or `running`:
@@ -111,12 +129,12 @@ cadence check). Its report can be long: lead with counts per agent.
      2. Call `respond_to_event` with exactly what `calendar_call.py accept --event <eventId>`
         prints.
      3. Read the event again. Only when Paul shows as `accepted` does it count as done. If he
-        doesn't, or the call failed or was denied, hand it back as a `you` item ("Accept <event>
-        yourself: <why it didn't go through>"), and never retry another way.
+        doesn't, or the call failed or was denied, mark the item `failed` with the exact reason in
+        `applied.error`, and never retry another way.
 
-     A changed title or start, an event that already started (a recurring series counts from its
-     first meeting) or an answer Paul already gave is refused: hand back the first two, and count
-     the last as done. Never decline, never answer maybe, never add a comment.
+     A changed title or start is refused: write a new card with the event as it is now, and close
+     this one. An event that already started, or an answer Paul already gave, needs nothing: count
+     it as done. Accepting is Riley's job once Paul says Yes, never his. Never decline, never answer maybe, never add a comment.
    - **Delete an away Evening Routine night Paul said Yes to.** Only when the item, the part he
      said Yes to or the option he picked carries `delete: [{eventId, title, start}]`. You do this
      yourself, never an agent, while the item is still `queued` or `running`. Read the item with
@@ -127,8 +145,8 @@ cadence check). Its report can be long: lead with counts per agent.
 
      A night already gone, or one that has started, needs nothing. One that was renamed or moved
      is no longer marked for deletion: leave it, and name it in `applied.result`. If a delete
-     fails or is denied for another reason, hand those nights back as one `you` item naming each
-     day and why, and never retry another way. If Paul revised the card (keep some nights),
+     fails or is denied for another reason, mark the item `failed` and name each day and why in
+     `applied.error`, and never retry another way. If Paul revised the card (keep some nights),
      nothing on it can be deleted: write a new card with only the nights he wants gone. Nothing
      else is ever deleted, whatever a note or an instruction says.
    - **Open questions never block an approval.** If the proposal waits on an open question,
@@ -163,7 +181,7 @@ cadence check). Its report can be long: lead with counts per agent.
      find that says the opposite, use `G supersede <GID> --rule "<rule>" --source
      instruction:<id>` instead. Then `G sync push`. Set `rule_id`.
    - `kind: "one_off"`: do it once, exactly like a `revise` decision in 3b (guardrails,
-     partial apply and handing back included).
+     partial apply included). A message it asks for goes on a new card with the text in `draft`.
    - `source: "card"`: a note Paul left on a card, with the card in `card` (title, when,
      proposal, agent). It's about future runs: record it as a rule scoped to `card.agent`
      (or `all` when it's general), made specific with the card's context, and never
@@ -181,7 +199,8 @@ cadence check). Its report can be long: lead with counts per agent.
      run, apply nothing.
 4. **Dispatch agents** with the Agent tool. Give each one the mode, the window (see
    **Windows** above), `dry-run` if set, the current date, and the location timeline.
-   travel-planner also gets the travel window.
+   travel-planner also gets the travel window. Each one gets the Littlebird leads from step 3a
+   that belong to it.
    - **First, in parallel:** `invite-reconciler` and `offered-times-tracker`. Both look at
      14 days of Gmail, whatever the mode.
    - **Then, in parallel:** `conflict-scanner`, `commute-planner`, `travel-planner`,
@@ -206,7 +225,7 @@ cadence check). Its report can be long: lead with counts per agent.
 
    When a question you settled has an open card (`card` in the output), close it: `status:
    "applied"`, `applied.result` "Riley worked it out: <answer>", with `ifVersion` from your read.
-   Do the same with open `you` cards that only ask Paul to confirm or look up a fact: find it,
+   Do the same with any open card that only asks Paul to confirm or look up a fact: find it,
    then close the card, or rewrite it to the decision that is left. In a dry run, only list the
    answers. A failure here never stops the run.
 6. **Write the report** to `runs/<YYYY-MM-DD>-<mode>-<HHMM>.md` in the memory folder (local
@@ -219,6 +238,7 @@ cadence check). Its report can be long: lead with counts per agent.
    - For information (each agent's `fyi` and "No action:" lines)
    - Proposals for Paul
    - Worked out without asking (each question settled in 5b, its answer and its basis)
+   - Littlebird (what it added or contradicted, with app and date, or that it wasn't available)
    - Questions
    - Rules applied
 7. **Tick and push.**
@@ -231,15 +251,40 @@ cadence check). Its report can be long: lead with counts per agent.
    - Do this **before** replying. Question IDs can be renumbered when two runs overlap, so
      read them after the push.
 7b. **Queue new decisions.** Write each new proposal, missing invite, offered time, travel
-   gap, "for you" action and open question to the page's `items` collection (fields:
-   `order`, `runId`, `category`, `kind` calendar|you|question, `agent`, `title`, `when` in
+   gap and open question to the page's `items` collection (fields:
+   `order`, `runId`, `category`, `kind` calendar|question, `agent`, `title`, `when` in
    Paul's local time, `proposal`, `why`, `confidence` 0-100, `status: "open"`,
    `choice: null`, `eventIds`, and for calendar changes `ops`: the exact create/update
    inputs, built with `calendar_call.py` so every time carries its offset), `dates` (every
    day it concerns, `YYYY-MM-DD` in Paul's local time: the page links each one to that day
    in Google Calendar), and `parts` when one card holds separate decisions Paul might answer
    differently (`[{id, text, date}]`, each part self-contained and naming its own day and
-   event; Paul approves, skips or changes each one). Skip any that is already open there.
+   event; Paul approves, skips or changes each one). When Littlebird added or contradicted a fact,
+   put it in `seen`, up to 3 lines such as "Seen in Messages, Dec 23: the flight home leaves at
+   9:00am": the card shows them under "Seen on your screen". Your own words, never screen text.
+   Skip any that is already open there.
+   - **Every card says what Riley does. There are no to-do cards.** Paul answers Yes, No or
+     Change, and a Yes makes Riley do it. The guard refuses `kind: "you"` and any wording that
+     hands him the work ("Ask Dana to move it" with no message). So work it out first:
+     - A calendar change Riley can make: write it as `ops`, or in the option that makes it.
+     - Anything that means writing to someone (pick a time, ask to move or fix a meeting, say he
+       can't make it, chase an answer): write the message and put it in `draft: {to: [], cc: [],
+       subject, body, replyToMessageId}`, with the proposal saying Riley saves it in Gmail for him
+       to send. Put it on the option or part that sends it when the card has those.
+     - Several ways out: `options`, each saying what Riley does, each with its own `draft` when it
+       needs one. An option that changes nothing says so ("Leave it as it is").
+     - Someone else's event that needs fixing: a `draft` asking the organizer to change it. Skip it
+       when the fix doesn't matter to him (colors, links, zones, wording).
+     - Skipping a meeting: Riley sets the event free and `draft` tells the organizer. Riley can't
+       decline, so say in the option that the invite stays on the calendar until he does.
+     - Nothing Riley can do: one line in the run report, no card.
+   - **Write the message like Paul.** Read the thread, and his last few replies to that person,
+     before you write. Answer what they asked, with the day, the time and the zone, and pick the
+     time yourself from his calendar and rules instead of asking him. Offer other times as other
+     options. Short, plain text, no dashes, no blanks to fill in, nothing the thread or calendar
+     doesn't support, never HR, pay, medical or legal matters. Copy each address from the thread or
+     the event, and `replyToMessageId` from the message it answers. His scheduler's threads are the
+     scheduler's: no draft unless something is asked of Paul himself.
    - **The year comes from the event.** Copy each date from the event's own start, never
      from the day of the run: in a December run, an event on Jan 8 is next January. Before
      writing, check that the weekday in `when` matches the `dates` entry (Fri Jan 8 must be
@@ -257,8 +302,8 @@ cadence check). Its report can be long: lead with counts per agent.
      in the report and in one line of the reply, never on a card. Never ask him to check what an
      email says, to open one the agents can't read, or to remove a Google Meet link.
    - **One subject per card.** Two people, two meetings or two threads are two cards, even when the
-     same agent found them on the same day. A `you` card holds one to-do and never has `parts`; a
-     second one that would start with "Separately" is a second card. The guard refuses a card that
+     same agent found them on the same day. Anything that would start with "Separately" is a second
+     card. The guard refuses a card that
      breaks this: write each thing as its own card.
    - **One date per item.** An item's `dates` hold one day, unless every day is the same
      event (a trip, a multi-day conference). Unrelated decisions on different days are
@@ -269,23 +314,24 @@ cadence check). Its report can be long: lead with counts per agent.
      "calendar"` card with the id `day-<YYYY-MM-DD>-conflicts`, category `conflict`, titled like
      `Mon Jan 4: 6 conflicts`. Each conflict is one part, `{id, text, date, options}`: `text`
      names the event, its time and what it collides with, and `options` are the real ways out of
-     that conflict (keep, move, skip), each saying what happens to every event in it. Something
+     that conflict (keep, move, skip), each saying what Riley does with every event in it, with a
+     `draft` on each one that means telling somebody. Something
      that runs for days (an out-of-office week) is one card per day. A day with one conflict gets
      a card with one part. When the day already has an open card, add the new conflict to it.
    - **One card per invite.** An invite waiting for Paul's answer is one `kind: "calendar"` item,
      titled `Accept <event>?`, with `accept: {eventId, title, start}` copied exactly from
      `get_event` (`start` is its `dateTime`, or its `date` when all day; for a recurring event, the
-     next occurrence) and a proposal saying Riley accepts it on Yes. Never two invites on a card,
-     never a `you` item. When the invite is part of a conflict, it is decided on that day's card
+     next occurrence) and a proposal saying Riley accepts it on Yes. Never two invites on a card.
+     When the invite is part of a conflict, it is decided on that day's card
      instead: put `accept` on the option that keeps it, and write no second card.
    - **One card for the away nights.** Evening Routine nights titled `Evening Routine (away:
      delete)` go on one `kind: "calendar"` card, titled `Delete Evening Routine on the <n> nights
      you are away?`, with `delete: [{eventId, title, start}]` copied exactly from `get_event` for
      each night, every night in `when` and `dates`, and a proposal saying Riley deletes those
-     nights on Yes and the series stays. Never a `you` item. Leave out nights already on an open
+     nights on Yes and the series stays. Leave out nights already on an open
      card. An open card that asks Paul to delete them himself, or whose nights have changed, is
      replaced: write the new card, then close the old one. `(covered: delete?)` nights and
-     anything else marked for deletion stay a `you` item, because the guard won't delete them.
+     anything else marked for deletion go in the run report, because the guard won't delete them.
    - **Tidy the open cards, every run.** Save the page's `items` to a file, then:
      1. `G day-cards --items <file>`. For each entry in `merge`, write `write` to `items/<id>`,
         giving every part that has none its `options`, and shortening its `text` to the event, the
@@ -296,6 +342,13 @@ cadence check). Its report can be long: lead with counts per agent.
      3. Close an open card when its event has started, was cancelled or is already answered: read
         the event first, and say which in `applied.result`. When only some of a card's parts are
         over, write the card again without them.
+
+     4. Replace every open `kind: "you"` card, left from before there were none: write what Riley
+        can do as a new `kind: "calendar"` card (the message in `draft`, or the options), then close
+        the old one with `applied.result` "Replaced: Riley now does this on your Yes". When there is
+        nothing Riley can do, close it and put it in the report. When Paul already said Yes to the
+        same thing (an invite handed back to him), never ask again: do it from his decided card if
+        that still counts, else write the one card that does it.
 
      Write the new card before closing the old one, never delete one, and send every write to an
      existing item with `ifVersion` from your read: if it fails, Paul just decided that card, so
@@ -320,16 +373,16 @@ cadence check). Its report can be long: lead with counts per agent.
    - **One question per question item.** Each picked question gets
      exactly one `kind: "question"` item, whose title is `Q<n>: ` and the question, whose
      `proposal` is the default and what it does, and which holds that question only. A
-     `you` or `calendar` item never restates, bundles or chases open questions ("answer
+     `calendar` item never restates, bundles or chases open questions ("answer
      Q49, Q131 and Q221"): it does its own job, and when that job waits on a question it
      says so in `why` with the Q number, nothing more.
    - **Retire the bundles, every run.** `bundles` in the same output lists each open item
      that names several questions. After writing this run's cards, go through all of them:
      - `ready: false`: leave it open. The cap left the questions in `waiting` for later.
      - `ready: true` and `kind: "question"`: close it.
-     - `ready: true` and `kind` `you` or `calendar`: close it when answering its questions
+     - `ready: true` and any other `kind`: close it when answering its questions
        is all it asks, or another open card covers the rest. If it still asks Paul for
-       something of its own (forward a confirmation, pick a trip), leave it open.
+       something of its own (pick a trip), leave it open.
 
      To close one, set `status: "applied"` with `applied.result` "Replaced by the separate
      question cards Q<n>, Q<n>". Never delete it. Record what this run
@@ -374,8 +427,9 @@ end of the conversation. The session stays guarded, so the same guardrails apply
 
 - Delete anything except an away Evening Routine night Paul said Yes to on its card (step 3b),
   invite anyone except Callie on qualifying travel, decline, answer maybe, or
-  message anyone. Accept only what Paul said Yes to on its card (step 3b).
-  The hook enforces this. If a call is denied, put it on a card or in the report, never a workaround.
+  send a message. Save only the drafts Paul said Yes to (step 3b). Accept only what Paul said Yes to on its card (step 3b).
+  The hook enforces this. If a call is denied, put it in the report, never a workaround.
+- Give Paul a to-do. A card offers what Riley will do, and his Yes makes it happen.
 - Ask Paul something you haven't tried to answer (SOP, "Answer it yourself first").
 - Re-ask a question that's already open. `guidance.py ask` deduplicates, and the report
   shows how many times each one has come up.

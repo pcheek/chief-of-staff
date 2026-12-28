@@ -172,10 +172,10 @@ Paul's other sessions are unaffected.
 | Change `colorId` and free/busy on any event, silently | Adding or removing guests, Meet links, rooms, guest permissions |
 | Change time, title, description and location on solo events (created by the agents, or read and confirmed guest-free in the last 30 minutes) | Editing anything else on events with guests |
 | Invite **only** Callie, to `Flight:`, `Train:` or `Bus:` events, `Drive:` events over 60 minutes, and all-day `Travel:` events, all in the travel color | Callie on commutes, drive time, or drives of an hour or less |
-| Gmail drafts | Declines, maybes, and any accept without Paul's Yes; Gmail send, reply and forward, Slack send |
+| A Gmail draft Paul said Yes to on its card, word for word (or his own version when he asked for a change) | Any other Gmail draft. Declines, maybes, and any accept without Paul's Yes; Gmail send, reply and forward, Slack send |
 | Accept one invite, after Paul's own Yes to that event was read from his Command Center in the last 30 minutes, and only if its title and start haven't changed | Writing Paul's side of a card (`choice`, or status `queued`), or accepting from a card edited in the same session |
 | Delete one night titled `Evening Routine (away: delete)`, after Paul's own Yes naming that night was read from his Command Center in the last 30 minutes | Deleting the series, a night with guests, one that has started, or one whose title or start changed since |
-| | A Command Center card whose `dates` miss a day its `when` names, or that says Paul approved something without citing a rule, an answered question or a decided item, or that holds more than one subject, or that asks Paul to remove a Meet link (`scripts/card_check.py`) |
+| | A Command Center card whose `dates` miss a day its `when` names, or that says Paul approved something without citing a rule, an answered question or a decided item, or that holds more than one subject, or that asks Paul to remove a Meet link, or that hands him a to-do (`kind: "you"`, or "Ask Dana" with no message in `draft`) (`scripts/card_check.py`) |
 | | Raw Calendar API calls through Bash or WebFetch (working locations go through the Riley relay, which allows nothing else) |
 | | Any mention of the guard's state or config paths, keyed off the real resolved paths, not a hardcoded folder name |
 | | Writes to the guard's code, or to the memory repo's `.claude/`, `.gitignore` or `.gitattributes` |

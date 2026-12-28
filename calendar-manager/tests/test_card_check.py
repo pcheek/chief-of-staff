@@ -76,7 +76,7 @@ class ClaimsTest(unittest.TestCase):
 
 class OneThingTest(unittest.TestCase):
     def check(self, **item):
-        return cc.problems(dict({"status": "open", "kind": "you", "title": "Pick a time"}, **item),
+        return cc.problems(dict({"status": "open", "kind": "calendar", "title": "Pick a time"}, **item),
                            MEMORY)
 
     def test_one_question_per_card(self):
@@ -84,11 +84,43 @@ class OneThingTest(unittest.TestCase):
         for ok in ("Q1: is dinner settled?", "Q1: plan for Q4 2026?", "Q1: dinner (Q1)"):
             self.assertEqual(self.check(kind="question", title=ok), [], ok)
 
-    def test_a_to_do_has_no_parts(self):
-        parts = [{"id": "a", "text": "Book the hotel"}, {"id": "b", "text": "Accept the invite"}]
-        self.assertEqual(len(self.check(parts=parts)), 1)
-        self.assertEqual(self.check(parts=parts[:1]), [])
-        self.assertEqual(self.check(parts=parts, kind="calendar"), [])  # a day's conflicts
+    DRAFT = {"to": ["dana@example.com"], "subject": "Re: Demo", "body": "Tue 1:00pm ET works.",
+             "replyToMessageId": "m1"}
+
+    def test_there_are_no_to_do_cards(self):
+        self.assertEqual(len(self.check(kind="you")), 1)
+        self.assertEqual(self.check(kind="you", status="expired"), [])  # closing an old one
+        for text in ("Reply to Dana with a time", "Ask Dana to move the 7:00am pickup.",
+                     "Skip it: tell Sam you can't make it", "Decline the board call",
+                     "Move the gym to 5pm and ask Dana to start later",
+                     "Confirm the room", "Have Dana move it", "Send it yourself",
+                     "Riley saves a draft to Dana", "Riley emails Dana the new time"):
+            self.assertEqual(len(self.check(proposal=text)), 1, text)
+            self.assertEqual(self.check(proposal=text, draft=self.DRAFT), [], text)
+            option = {"id": "a", "text": text}
+            keep = {"id": "b", "text": "Leave it as it is"}
+            self.assertEqual(len(self.check(options=[option, keep])), 1, text)
+            self.assertEqual(self.check(options=[dict(option, draft=self.DRAFT), keep]), [], text)
+            self.assertEqual(len(self.check(parts=[{"id": "p", "text": "x",
+                                                    "options": [option, keep]}])), 1, text)
+        for ok in ("Riley moves the gym to 5pm.", "Keep the board call and skip the gym",
+                   "Move the 2pm call to 3pm", "Riley writes a NOTE on the day",
+                   "Create 'Hold: Message review'", "Leave it. The email says 1:00pm.",
+                   "Riley accepts the invite on Yes.", "Call it Travel: Lisbon"):
+            self.assertEqual(self.check(proposal=ok), [], ok)
+
+    def test_a_draft_is_finished(self):
+        ok = self.DRAFT
+        self.assertEqual(self.check(draft=ok), [])
+        self.assertEqual(self.check(draft=dict(ok, cc=["sam@example.com"])), [])
+        for bad in (dict(ok, to=[]), dict(ok, to="dana@example.com"), dict(ok, to=["Dana"]),
+                    dict(ok, cc=["Sam"]), dict(ok, body=" "), dict(ok, subject=None),
+                    dict(ok, body="Tue at [time] works"), dict(ok, body="Tue works \u2014 thanks"),
+                    "Tue works"):
+            self.assertEqual(len(self.check(draft=bad)), 1, bad)
+        self.assertTrue(self.check(kind="question", draft=ok))
+        two = [{"id": "a", "text": "Yes"}, {"id": "b", "text": "No"}]
+        self.assertTrue(self.check(options=two, draft=ok))  # a pick would never reach it
 
     def test_a_second_subject(self):
         self.assertEqual(len(self.check(proposal="Pick a time. Separately, open the other reply.")), 1)
@@ -132,11 +164,11 @@ class OneThingTest(unittest.TestCase):
     def test_a_card_never_asks_paul_about_a_time_zone(self):
         for text in ("Confirm Q131 zone.", "Confirm the start and fix the zone on the event",
                      "What time and zone is Feb 4?", "Which time zone is Napa in?"):
-            self.assertTrue(cc.problems({"kind": "you", "proposal": text}, MEMORY), text)
+            self.assertTrue(cc.problems({"kind": "calendar", "proposal": text}, MEMORY), text)
         for text in ("Riley moves it to 8:15am Pacific, the zone the agenda gives.",
-                     "Accept the 1:00pm ET (10:00am Pacific) call.",
-                     "Reply to them and state the time zone."):
-            self.assertEqual(cc.problems({"kind": "you", "proposal": text}, MEMORY), [], text)
+                     "Move the 1:00pm ET (10:00am Pacific) call to 2:00pm ET.",
+                     "Riley adds the time zone to the note."):
+            self.assertEqual(cc.problems({"kind": "calendar", "proposal": text}, MEMORY), [], text)
 
     def test_finished_work_and_status_writes_pass(self):
         self.assertEqual(self.check(status="applied", title="Q1/Q2: closed"), [])

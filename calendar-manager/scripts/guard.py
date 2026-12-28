@@ -114,6 +114,14 @@ UPDATE_NEVER = {
     "googleMeetUrl", "guestPermissions", "conferenceData",
 }
 
+# Littlebird is read only, and by name: a tool it adds later is refused until it's listed here.
+LITTLEBIRD_READ = {
+    "search_user_context", "get_action_cards", "list_projects", "list_project_meetings",
+    "get_project_meeting_notes", "lb_internal_list_meetings", "lb_internal_search_meetings",
+    "lb_internal_get_meeting", "lb_internal_get_meeting_transcript",
+    "lb_internal_search_conversations", "lb_internal_list_recent_conversations",
+    "lb_internal_read_conversation", "lb_internal_list_routines",
+    "lb_internal_get_routine_config", "lb_internal_get_routine_reports"}
 MESSAGE_SEND = re.compile(r"(^|_)(send_message|reply|forward|schedule_message)$")
 RAW_CAL_API = re.compile(
     r"googleapis\.com/(batch/)?calendar|calendar/v3|calendarmcp\.googleapis|gcalcli",
@@ -517,7 +525,7 @@ def check_accept(tool_input, session_id, cfg):
     if not event_id:
         deny("respond_to_event without an eventId.")
     if tool_input.get("responseStatus") != "accepted":
-        deny("agents only ever accept; declining or answering maybe is Paul's to do.")
+        deny("agents only ever accept; put a note to the organizer in a card's `draft` instead.")
     if tool_input.get("notificationLevel") != "EXTERNAL_ONLY":
         deny("set notificationLevel to \"EXTERNAL_ONLY\" on an accept, so the organizer's copy "
              "stays in sync and nobody else is emailed.")
@@ -671,7 +679,7 @@ def check_artifact(action, tool_input, session_id):
         if forged(data):
             deny(why)
         check_card(path, data)
-        if {"accept", "delete", "parts", "options"} & set(data):
+        if {"accept", "delete", "draft", "parts", "options"} & set(data):
             edited.append(path.strip("/"))
     if edited:  # a card changed in this session can't approve an accept or a delete in it
         path = approvals_path(session_id)
@@ -684,8 +692,49 @@ def approvals_path(session_id):
     return os.path.join(APPROVED_DIR, safe_id(session_id) + ".json")
 
 
+def words(text):
+    return " ".join(str(text or "").split())
+
+
+def addresses(value):
+    return sorted(str(a).strip().lower() for a in (value if isinstance(value, list) else [value])
+                  if a)
+
+
+def draft_key(d):
+    """A message as one comparable value. Only white space and the order of names may differ."""
+    return [addresses(d.get("to")), addresses(d.get("cc")), words(d.get("subject")),
+            words(d.get("body")), str(d.get("replyToMessageId") or "")]
+
+
+def check_draft(tool_input, session_id):
+    """Saves in Gmail only a message Paul said Yes to, exactly as the card showed it. When he
+    asked for a change instead, Riley writes his version, so new text is free, but never for
+    people who already have an approved message."""
+    now = time.time()
+    seen = [v for v in load_json(approvals_path(session_id), {}).get("drafts", {}).values()
+            if now - v.get("seen_at", 0) <= SOLO_TTL]
+    if tool_input.get("htmlBody") or tool_input.get("bcc") or tool_input.get("attachments"):
+        deny("a draft is plain text to the people on the card: to, cc, subject, body and "
+             "replyToMessageId only.")
+    key, approved_keys = draft_key(tool_input), [k for v in seen for k in v.get("keys", [])]
+    if key in approved_keys:
+        return
+    if not any(v.get("free") for v in seen) or key[0] in [k[0] for k in approved_keys]:
+        deny("this draft isn't one Paul said Yes to. Read the decided card with db_get "
+             "(items/<id>) in this session, then pass its `draft` unchanged.")
+
+
+def asked_for_changes(item):
+    choice = item.get("choice")
+    if item.get("status") not in ("queued", "running") or not isinstance(choice, dict):
+        return False
+    return choice.get("action") == "revise" or any(
+        isinstance(c, dict) and c.get("action") == "change" for c in choice.get("parts") or [])
+
+
 def approved(item, field):
-    """The `accept` or `delete` targets Paul said Yes to on one decided item: the item's own,
+    """The `accept`, `delete` or `draft` Paul said Yes to on one decided item: the item's own,
     the picked option's, or those of each part he said Yes to. `delete` holds a list."""
     choice = item.get("choice")
     if item.get("status") not in ("queued", "running") or item.get("kind") != "calendar" \
@@ -708,7 +757,7 @@ def approved(item, field):
     else:
         found = [target(item, choice)]
     flat = [t for f in found for t in (f if isinstance(f, list) else [f])]
-    return [t for t in flat if isinstance(t, dict) and t.get("eventId")]
+    return [t for t in flat if isinstance(t, dict) and (field == "draft" or t.get("eventId"))]
 
 
 def texts(obj):
@@ -755,6 +804,12 @@ def record_approvals(event, cfg):
                 kept[str(t["eventId"])] = {"item": path, "title": t.get("title"),
                                            "start": t.get("start"), "seen_at": now}
         saved[key] = kept
+    drafts = {k: v for k, v in saved.get("drafts", {}).items()
+              if k != path and now - v.get("seen_at", 0) <= SOLO_TTL}
+    if item is not None and path not in saved.get("edited", []):
+        drafts[path] = {"keys": [draft_key(d) for d in approved(item, "draft")],
+                        "free": asked_for_changes(item), "seen_at": now}
+    saved["drafts"] = drafts
     save_json(store, saved)
 
 
@@ -791,10 +846,18 @@ def check_pre(event, cfg):
         check_artifact(artifact, tool_input, event.get("session_id"))
         return
 
+    if low.startswith("mcp__") and "littlebird" in low.split("__")[1]:
+        action = low.split("__", 2)[-1]
+        if action not in LITTLEBIRD_READ:
+            deny("Littlebird is read only for agents; %s is not allowed." % action)
+        return
+
     if low.startswith("mcp__") and ("gmail" in low or "slack" in low):
         action = low.rsplit("__", 1)[-1]
         if MESSAGE_SEND.search(action):
-            deny("agents never message people. Draft it or ask Paul.")
+            deny("agents never message people. Put the message in a card's `draft`.")
+        if "gmail" in low and action in ("create_draft", "update_draft"):
+            check_draft(tool_input, event.get("session_id"))
         return
 
     if tool in ("Bash", "WebFetch"):

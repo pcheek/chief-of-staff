@@ -64,7 +64,8 @@ the guardrails.
 ## Answer it yourself first
 
 Paul only sees a question Claude has tried and couldn't answer. Before you ask, look it up: the
-event and its description, the email thread and attachments, Drive, earlier events like it,
+event and its description, the email thread and attachments, Drive, Littlebird (what was on his
+screen, `references/littlebird.md`), earlier events like it,
 `guidance.md`, the answers in `questions.md`, the web for public facts. Then:
 
 - **The facts settle it:** act on it within the guardrails, and say what it rests on in your report.
@@ -79,6 +80,11 @@ Never a question for Paul: a time zone (`references/timezones.md`, "Working out 
 blocked command or tool error, whether two events are the same, what an email says, what kind of
 event something is. Answering a question yourself never stands in for his Yes: accepting,
 deleting and anything that touches other people still goes on a card.
+
+**Never hand him the work.** When the next step is telling somebody something, propose the message:
+who it goes to, the thread or event it belongs to, the time you'd pick and why. The run turns it into
+a draft he approves. "Ask Dana to move it" is not a proposal; "Riley drafts a note asking Dana to move
+it to Tue 2:00pm" is.
 
 To ask, run:
 `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/guidance.py" ask --agent <you> --question "..." --default "<what you'll assume meanwhile>" --context "<event title/date>" --event <eventId> --checked "<what you looked at and what it said>" --only-paul <preference|approval|private-fact>`
